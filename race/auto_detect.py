@@ -282,6 +282,8 @@ def autodetect_race(
     try:
         import cv2
         fps, duration, frames = video_metadata(video_path)
+        if hasattr(engine, "reset_track"):
+            engine.reset_track()   # fresh clip — don't carry track/smoothing state over
         cap = cv2.VideoCapture(video_path)
         poses, samples = [], []
         idx = 0
@@ -291,7 +293,7 @@ def autodetect_race(
             if not ok or (max_frames and idx >= max_frames):
                 break
             if idx % sample_every == 0:
-                out = engine.process_frame(frame, frame_idx=idx)
+                out = engine.process_frame(frame, frame_idx=idx, fps=fps)
                 if out.pose is not None:
                     poses.append(out.pose)
                     xs = out.pose.keypoints[[5, 6, 11, 12], 0]

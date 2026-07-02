@@ -24,6 +24,7 @@ from .keypoints import (
 )
 from .swimmer_detector import SwimmerDetector, DetectorConfig, Detection
 from .pose_estimator import PoseEstimator, PoseEstimatorConfig, PoseResult
+from .pose_smoother import PoseSmoother, SmootherConfig
 
 __all__ = [
     # schema
@@ -35,4 +36,6 @@ __all__ = [
     "SwimmerDetector", "DetectorConfig", "Detection",
     # pose
     "PoseEstimator", "PoseEstimatorConfig", "PoseResult",
+    # temporal smoothing
+    "PoseSmoother", "SmootherConfig",
 ]

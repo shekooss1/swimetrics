@@ -128,6 +128,9 @@ class PoseEstimatorConfig:
     device: str = "cuda"             # "cuda" | "cpu"
     half: bool = True                # fp16 on GPU (YOLO backend)
     imgsz: int = 640                 # YOLO inference size
+    roi_pad_pct: float = 0.20        # pad the detector bbox before cropping so
+                                      # limbs extending past a tight box (e.g. a
+                                      # recovering arm during stroke) aren't cut off
 
     def vram_key(self) -> str:
         if self.backend == "yolov8":
@@ -300,10 +303,14 @@ class PoseEstimator:
         track_id: int,
         frame_idx: int,
     ) -> Optional[PoseResult]:
-        # Crop to ROI so the pose model sees a tight subject; remember the
-        # offset to map keypoints back into full-frame pixel coordinates.
+        # Crop to a *padded* ROI so the pose model sees a bit of margin around
+        # the detector box — a tight crop clips hands/feet the moment a limb
+        # extends past the bbox (very common mid-stroke), which is a common
+        # source of keypoints silently disappearing or snapping elsewhere.
+        # Remember the offset to map keypoints back into full-frame pixels.
         if bbox_xyxy is not None:
-            x1, y1, x2, y2 = self._clip_bbox(bbox_xyxy, frame.shape)
+            padded = self._pad_bbox(bbox_xyxy, frame.shape, self.cfg.roi_pad_pct)
+            x1, y1, x2, y2 = self._clip_bbox(padded, frame.shape)
             roi = frame[y1:y2, x1:x2]
             offset = np.array([x1, y1], dtype=np.float32)
         else:
@@ -367,7 +374,8 @@ class PoseEstimator:
         if bbox_xyxy is None:
             h, w = frame.shape[:2]
             bbox_xyxy = np.array([0, 0, w, h], dtype=np.float32)
-        x1, y1, x2, y2 = self._clip_bbox(bbox_xyxy, frame.shape)
+        padded = self._pad_bbox(bbox_xyxy, frame.shape, self.cfg.roi_pad_pct)
+        x1, y1, x2, y2 = self._clip_bbox(padded, frame.shape)
         roi = frame[y1:y2, x1:x2]
         if roi.size == 0:
             return None
@@ -390,6 +398,14 @@ class PoseEstimator:
     # ------------------------------------------------------------------
     # Shared helpers
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _pad_bbox(bbox: np.ndarray, shape: Tuple[int, ...], pad_pct: float) -> np.ndarray:
+        """Expand an xyxy box by `pad_pct` of its own width/height on each side."""
+        x1, y1, x2, y2 = np.asarray(bbox, dtype=np.float32)
+        pad_x = (x2 - x1) * pad_pct
+        pad_y = (y2 - y1) * pad_pct
+        return np.array([x1 - pad_x, y1 - pad_y, x2 + pad_x, y2 + pad_y], dtype=np.float32)
 
     @staticmethod
     def _clip_bbox(bbox: np.ndarray, shape: Tuple[int, ...]) -> Tuple[int, int, int, int]:

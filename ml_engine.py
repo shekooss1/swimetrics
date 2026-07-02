@@ -30,6 +30,7 @@ import numpy as np
 
 from models.swimmer_detector import SwimmerDetector, DetectorConfig, Detection
 from models.pose_estimator import PoseEstimator, PoseEstimatorConfig, PoseResult
+from models.pose_smoother import PoseSmoother, SmootherConfig
 from models.keypoints import KP, NUM_KEYPOINTS
 from coaching.coach import AICoach, CoachingReport
 from coaching.scorer import ScoringWeights
@@ -40,6 +41,9 @@ logger = logging.getLogger(__name__)
 FEATURE_MIN_CONF = 0.30
 # Assumed default fps when a stream doesn't report it (kick-frequency math).
 DEFAULT_FPS = 30.0
+# Frames a primary track can go undetected (splash, occlusion, brief crossing
+# with another swimmer) before the engine gives up on it and re-acquires.
+DEFAULT_MAX_TRACK_GAP = 30
 
 
 # ---------------------------------------------------------------------------
@@ -66,11 +70,28 @@ class MLEngine:
     """
     Chains the swimmer detector and pose estimator for single-frame inference.
 
+    Two robustness layers sit on top of raw per-frame detection + pose, both
+    aimed at the failure mode where "the pose points lose their place":
+
+      * Track stickiness — once a primary swimmer is locked on, the engine
+        keeps reporting *that* track_id every frame instead of re-picking
+        "whichever box is most confident this frame" (which is what makes
+        pose jump onto another swimmer, a coach on deck, or a reflection the
+        instant the real swimmer is briefly occluded or out-scored). A brief
+        gap is treated as "no detection this frame", not "switch identity";
+        only after `max_track_gap` consecutive missed frames does the engine
+        give up and re-acquire.
+      * Temporal smoothing — each accepted pose is passed through a
+        `PoseSmoother` (see models/pose_smoother.py), which filters jitter,
+        rejects implausible one-frame teleports, and bridges short
+        occlusions per keypoint. Disable with `smooth=False` if you want raw
+        per-frame output (e.g. for debugging the detector itself).
+
     Usage
     -----
     engine = MLEngine()
     engine.load()
-    out = engine.process_frame(frame, frame_idx=0)
+    out = engine.process_frame(frame, frame_idx=0, fps=30.0)
     """
 
     def __init__(
@@ -78,9 +99,16 @@ class MLEngine:
         detector_cfg: Optional[DetectorConfig] = None,
         pose_cfg: Optional[PoseEstimatorConfig] = None,
         detector_weights: Optional[str] = None,
+        smoother: Optional[PoseSmoother] = None,
+        smooth: bool = True,
+        max_track_gap: int = DEFAULT_MAX_TRACK_GAP,
     ):
         self.detector = SwimmerDetector(detector_cfg, weights_path=detector_weights)
         self.pose = PoseEstimator(pose_cfg)
+        self.smoother = smoother or (PoseSmoother() if smooth else None)
+        self.max_track_gap = max_track_gap
+        self._primary_track_id: Optional[int] = None
+        self._frames_since_primary_seen = 0
         self._loaded = False
 
     def load(self) -> None:
@@ -89,18 +117,30 @@ class MLEngine:
         self.pose.load()
         self._loaded = True
 
+    def reset_track(self) -> None:
+        """Forget the current primary track (e.g. when starting a new clip)."""
+        self._primary_track_id = None
+        self._frames_since_primary_seen = 0
+        if self.smoother is not None:
+            self.smoother.reset()
+
     def process_frame(
         self,
         frame: np.ndarray,
         frame_idx: int = 0,
         roi_xyxy: Optional[np.ndarray] = None,
         track: bool = True,
+        fps: float = DEFAULT_FPS,
     ) -> EngineOutput:
         """
         Run the pipeline on one BGR frame.
 
         If `roi_xyxy` is supplied, detection is skipped and pose runs directly
-        on that ROI. Otherwise the detector finds the best swimmer first.
+        on that ROI. Otherwise the detector finds the swimmer, sticky-tracked
+        across frames (see class docstring), and the pose is smoothed unless
+        `smooth=False` was passed to the constructor. `fps` should be the
+        real stream fps — it's what the smoother uses to convert frame index
+        into time for its filters.
         """
         if not self._loaded:
             raise RuntimeError("Call load() before process_frame().")
@@ -110,9 +150,10 @@ class MLEngine:
             bbox = np.asarray(roi_xyxy, dtype=np.float32)
             track_id = -1
         else:
-            detection = self.detector.detect_best(frame) if track else None
-            if detection is None:
-                # Fall back to non-tracking single-shot detection.
+            if track:
+                dets = self.detector.detect(frame, track=True)
+                detection = self._select_detection(dets)
+            else:
                 dets = self.detector.detect(frame, track=False)
                 detection = dets[0] if dets else None
             if detection is None:
@@ -123,7 +164,45 @@ class MLEngine:
         pose = self.pose.estimate(
             frame, bbox_xyxy=bbox, track_id=track_id, frame_idx=frame_idx
         )
+        if pose is not None and self.smoother is not None and track_id != -1:
+            pose = self.smoother.smooth(pose, fps=fps)
         return EngineOutput(frame_idx, detection, pose)
+
+    def _select_detection(self, dets: List[Detection]) -> Optional[Detection]:
+        """
+        Pick which detection is "the swimmer" this frame, staying locked onto
+        the current primary track_id rather than re-picking the highest
+        confidence box every frame. See the class docstring for why.
+        """
+        if not dets:
+            self._frames_since_primary_seen += 1
+            if self._frames_since_primary_seen > self.max_track_gap:
+                if self.smoother is not None and self._primary_track_id is not None:
+                    self.smoother.reset(self._primary_track_id)
+                self._primary_track_id = None
+            return None
+
+        if self._primary_track_id is not None:
+            match = next((d for d in dets if d.track_id == self._primary_track_id), None)
+            if match is not None:
+                self._frames_since_primary_seen = 0
+                return match
+            self._frames_since_primary_seen += 1
+            if self._frames_since_primary_seen <= self.max_track_gap:
+                # Primary is briefly missing this frame — report "no pose"
+                # instead of jumping onto a different box. The per-keypoint
+                # occlusion bridging in PoseSmoother still covers shorter
+                # gaps (a keypoint dropping out while the box is detected);
+                # this covers the box itself disappearing for a few frames.
+                return None
+            if self.smoother is not None:
+                self.smoother.reset(self._primary_track_id)
+            # Gap exceeded — fall through and acquire a new primary below.
+
+        best = dets[0]   # detect() sorts by confidence descending
+        self._primary_track_id = best.track_id
+        self._frames_since_primary_seen = 0
+        return best
 
     def draw(self, frame: np.ndarray, out: EngineOutput) -> np.ndarray:
         """Annotate a frame with the pose (and bbox) from an EngineOutput."""
@@ -371,13 +450,16 @@ class SessionAnalyzer:
             raise FileNotFoundError(f"Cannot open video: {video_path}")
         fps = cap.get(cv2.CAP_PROP_FPS) or DEFAULT_FPS
 
+        self.engine.reset_track()   # each video is a fresh clip — don't carry
+                                     # track identity/smoothing state over from
+                                     # a previous call
         outputs: List[EngineOutput] = []
         frame_idx = 0
         while True:
             ret, frame = cap.read()
             if not ret or (max_frames is not None and frame_idx >= max_frames):
                 break
-            outputs.append(self.engine.process_frame(frame, frame_idx=frame_idx))
+            outputs.append(self.engine.process_frame(frame, frame_idx=frame_idx, fps=fps))
             frame_idx += 1
         cap.release()
 
