@@ -241,6 +241,23 @@ def main():
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     url = f"http://{args.host}:{args.port}"
     print(f"SWIM AI running at {url}  (Ctrl+C to stop)")
+
+    # Pre-warm the pose model in the background so the first tracking run is fast
+    # (loads best.pt + builds the CUDA context up front). Non-blocking: the UI is
+    # usable immediately; tracking just waits on this if the coach clicks early.
+    def _prewarm():
+        try:
+            import threading as _t  # noqa: F401
+            from race.track_overlay import prewarm
+            w = os.path.join(ROOT, "best.pt")
+            if prewarm(w, device=None):
+                print("pose model pre-warmed — tracking overlay is ready.")
+            else:
+                print("pose model not pre-warmed (best.pt or ultralytics missing).")
+        except Exception as e:
+            print("pre-warm skipped:", e)
+    import threading
+    threading.Thread(target=_prewarm, daemon=True).start()
     if args.open:
         try:
             webbrowser.open(url)

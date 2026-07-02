@@ -55,6 +55,26 @@ def _get_model(weights: str, device: Optional[str]):
     return model
 
 
+def prewarm(weights: str = "best.pt", device: Optional[str] = None) -> bool:
+    """
+    Load the model and run one dummy inference so the first real /api/track
+    request is fast (weights load + CUDA context + cuDNN autotune are all paid
+    here). Safe to call from a background thread; returns False if it can't run
+    (weights missing, ultralytics not installed) instead of raising.
+    """
+    try:
+        import numpy as np
+        if not os.path.exists(weights):
+            return False
+        model = _get_model(weights, device)
+        with _MODEL_LOCK:
+            model.predict(np.zeros((640, 640, 3), dtype="uint8"),
+                          conf=0.25, device=device, verbose=False)
+        return True
+    except Exception:
+        return False
+
+
 def track_video(
     video_path: str,
     weights: str = "best.pt",
