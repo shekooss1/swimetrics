@@ -149,6 +149,20 @@ class Handler(BaseHTTPRequestHandler):
                     sample_every=int(body.get("sample_every", 2)))
                 return self._json(200, {"race": race.to_dict(), "tier": tier,
                                         "status": ml_status()})
+            if path == "/api/track":
+                vp = body.get("video_path") or ""
+                if not (vp and os.path.exists(vp)):
+                    return self._json(400, {"error": "video_path not found on server; upload the video first"})
+                from race.track_overlay import track_video
+                weights = body.get("weights") or os.path.join(ROOT, "best.pt")
+                data = track_video(
+                    vp, weights=weights,
+                    device=body.get("device"),
+                    conf=float(body.get("conf", 0.25)),
+                    sample_every=int(body.get("sample_every", 2)),
+                    max_frames=body.get("max_frames"),
+                    smooth=bool(body.get("smooth", True)))
+                return self._json(200, data)
             if path == "/api/autodetect":
                 cfg = RaceConfig.from_dict(body.get("config", {}))
                 vp = body.get("video_path") or ""

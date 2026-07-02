@@ -101,6 +101,11 @@ td.r,th.r{text-align:right}
 .transport{display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap}
 .transport button{padding:7px 10px}
 video{width:100%;border-radius:var(--radius-sm);background:#000;margin-top:8px;display:block}
+.vidwrap{position:relative;margin-top:8px}
+.vidwrap video{margin-top:0}
+#overlay{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;border-radius:var(--radius-sm)}
+.trackbar{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.trackbar .muted{margin-left:auto}
 .capture{display:flex;gap:8px;margin-top:10px}
 .capture select{flex:2}.capture button{flex:1;white-space:nowrap}
 .addrm{display:flex;gap:6px;margin-top:8px}
@@ -172,7 +177,15 @@ video{width:100%;border-radius:var(--radius-sm);background:#000;margin-top:8px;d
     <div class="card">
       <h2>Video</h2>
       <input id="file" type="file" accept="video/*"/>
-      <video id="vid" controls playsinline></video>
+      <div class="vidwrap">
+        <video id="vid" controls playsinline></video>
+        <canvas id="overlay"></canvas>
+      </div>
+      <div class="trackbar">
+        <button class="primary" id="btnTrack">◍ Run tracking overlay</button>
+        <label class="small" style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="ovToggle" checked/> show overlay</label>
+        <span class="muted small" id="trackInfo"></span>
+      </div>
       <div class="transport">
         <button data-step="-1f" title="Previous frame">⏮ frame</button>
         <button data-step="-0.1">−0.1s</button>
@@ -347,8 +360,96 @@ async function uploadVideo(file){
     $("#calInfo").textContent="Video uploaded ("+(j.bytes/1e6).toFixed(1)+" MB). Set calibration refs.";}catch(e){}
 }
 $("#file").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;
-  vid.src=URL.createObjectURL(f); uploadVideo(f);});
+  vid.src=URL.createObjectURL(f); trackData=null; clearOverlay(); uploadVideo(f);});
 vid.addEventListener("loadedmetadata",()=>{lastDuration=vid.duration;});
+
+/* ---------- tracking overlay (skeleton + tracking box + HUD) ---------- */
+const overlay=$("#overlay"), octx=overlay.getContext("2d");
+let trackData=null, ovRAF=null;
+const KP_THR=0.30;
+function clearOverlay(){ if(overlay.width) octx.clearRect(0,0,overlay.width,overlay.height); }
+function syncCanvasSize(){
+  // match the canvas backing store to the on-screen video box (device px for crispness)
+  const cw=vid.clientWidth, ch=vid.clientHeight, dpr=window.devicePixelRatio||1;
+  overlay.width=Math.round(cw*dpr); overlay.height=Math.round(ch*dpr);
+  octx.setTransform(dpr,0,0,dpr,0,0);
+  return {cw,ch};
+}
+function nearestFrame(t){
+  const fr=trackData.frames; if(!fr.length)return null;
+  // frames are time-sorted; binary search for closest t
+  let lo=0,hi=fr.length-1;
+  while(lo<hi){const m=(lo+hi)>>1; if(fr[m].t<t)lo=m+1; else hi=m;}
+  const a=fr[lo], b=fr[lo-1];
+  return (b && Math.abs(b.t-t)<Math.abs(a.t-t))?b:a;
+}
+function drawOverlay(){
+  if(!trackData||!$("#ovToggle").checked){clearOverlay();return;}
+  const {cw,ch}=syncCanvasSize();
+  const vw=vid.videoWidth||trackData.width, vh=vid.videoHeight||trackData.height;
+  if(!vw||!vh)return;
+  // video is letterboxed inside the element — map source px -> displayed px
+  const scale=Math.min(cw/vw, ch/vh), dw=vw*scale, dh=vh*scale;
+  const ox=(cw-dw)/2, oy=(ch-dh)/2;
+  const X=x=>ox+x*scale, Y=y=>oy+y*scale;
+  octx.clearRect(0,0,cw,ch);
+  const f=nearestFrame(vid.currentTime); if(!f)return;
+  // tracking box + id (the tracking system locking on)
+  if(f.box){
+    const[x1,y1,x2,y2]=f.box;
+    octx.lineWidth=2; octx.strokeStyle="#39ff88";
+    octx.strokeRect(X(x1),Y(y1),(x2-x1)*scale,(y2-y1)*scale);
+    const tag=`#${f.track_id??1}  ${(f.conf!=null?(f.conf*100).toFixed(0)+"%":"")}`;
+    octx.font="12px system-ui"; const tw=octx.measureText(tag).width+8;
+    octx.fillStyle="#39ff88"; octx.fillRect(X(x1),Y(y1)-16,tw,16);
+    octx.fillStyle="#06210f"; octx.fillText(tag,X(x1)+4,Y(y1)-4);
+  }
+  // skeleton (annotation)
+  const kp=f.kp;
+  if(kp){
+    octx.lineWidth=2; octx.strokeStyle="#00dcff"; octx.lineCap="round";
+    for(const[i,j]of trackData.skeleton){
+      if(kp[i]&&kp[j]&&kp[i][2]>=KP_THR&&kp[j][2]>=KP_THR){
+        octx.beginPath(); octx.moveTo(X(kp[i][0]),Y(kp[i][1])); octx.lineTo(X(kp[j][0]),Y(kp[j][1])); octx.stroke();
+      }
+    }
+    for(let i=0;i<kp.length;i++){ if(kp[i][2]>=KP_THR){
+      octx.beginPath(); octx.arc(X(kp[i][0]),Y(kp[i][1]),3.2,0,7); octx.fillStyle="#ff2d55"; octx.fill();
+    }}
+  }
+  // HUD (live metrics, top-left)
+  drawHud(f, ox+8, oy+8);
+}
+function drawHud(f, x, y){
+  const rows=[["kicks", f.kicks!=null?String(f.kicks):"—"]];
+  for(const lab of ["R knee","L knee","R elbow","L elbow"]) if(f.angles&&f.angles[lab]!=null) rows.push([lab, f.angles[lab].toFixed(0)+"°"]);
+  const w=150, h=20+16*rows.length;
+  octx.fillStyle="rgba(14,20,32,.72)"; octx.fillRect(x,y,w,h);
+  octx.fillStyle="#4aa8ff"; octx.font="bold 12px system-ui"; octx.fillText("SWIM AI",x+8,y+15);
+  octx.font="11px system-ui"; let yy=y+32;
+  for(const[k,v]of rows){octx.fillStyle="#9fb3c8";octx.fillText(k,x+8,yy);octx.fillStyle="#eaf2ff";octx.fillText(v,x+w-40,yy);yy+=16;}
+}
+function overlayLoop(){ drawOverlay(); if(!vid.paused&&!vid.ended) ovRAF=requestAnimationFrame(overlayLoop); }
+vid.addEventListener("play",()=>{cancelAnimationFrame(ovRAF);overlayLoop();});
+vid.addEventListener("pause",drawOverlay);
+vid.addEventListener("seeked",drawOverlay);
+vid.addEventListener("timeupdate",drawOverlay);
+window.addEventListener("resize",drawOverlay);
+$("#ovToggle").addEventListener("change",drawOverlay);
+$("#btnTrack").addEventListener("click",async()=>{
+  if(!videoPath){$("#trackInfo").textContent="Upload a video first.";return;}
+  const btn=$("#btnTrack"); btn.disabled=true; $("#trackInfo").textContent="Running pose model… (first run loads weights, can take a bit)";
+  try{
+    const r=await fetch("/api/track",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({video_path:videoPath, sample_every:2, device:$("#c_device")?$("#c_device").value:null})});
+    const j=await r.json();
+    if(!r.ok){$("#trackInfo").textContent="⚠ "+(j.error||"tracking failed");btn.disabled=false;return;}
+    trackData=j;
+    $("#trackInfo").textContent=`swimmer in ${j.detected}/${j.processed} frames (${j.detection_rate_pct}%) · scrub or play to see the skeleton`;
+    drawOverlay();
+  }catch(e){$("#trackInfo").textContent="⚠ tracking failed: "+e;}
+  btn.disabled=false;
+});
 vid.addEventListener("timeupdate",()=>{$("#curT").textContent=vid.currentTime.toFixed(2);});
 document.querySelectorAll(".transport button").forEach(b=>b.addEventListener("click",()=>{
   const s=b.dataset.step;
