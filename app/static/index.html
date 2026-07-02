@@ -3,81 +3,140 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>SWIM AI — Race Analysis</title>
+<title>SWIM AI — Session Analysis</title>
 <style>
 :root{
-  --bg:#0d1b2a; --panel:#16263b; --panel2:#13202f; --border:#22405f;
-  --title:#f2f6fb; --muted:#8aa0b8; --text:#d4dfec; --accent:#4aa8ff;
+  --bg:#0b1622; --panel:#152539; --panel2:#0f1e2f; --border:#213a56;
+  --title:#f5f8fc; --muted:#8ea3ba; --text:#d9e3ee; --accent:#4aa8ff; --accent2:#7cc6ff;
   --good:#3ecf8e; --warn:#ffb454; --bad:#ff6b6b;
+  --radius:12px; --radius-sm:8px;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);
-  font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:14px}
-header{display:flex;align-items:center;gap:14px;padding:14px 20px;
-  border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--bg);z-index:5}
-header h1{font-size:18px;margin:0;color:var(--title);font-weight:700}
+body{margin:0;background:
+    radial-gradient(1100px 480px at 15% -10%, #10233a 0%, transparent 60%),
+    var(--bg);
+  color:var(--text);
+  font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.45}
+::selection{background:#2c5c8a}
+a{color:var(--accent2)}
+
+header{display:flex;align-items:center;gap:14px;padding:14px 22px;
+  border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(11,22,34,.92);
+  backdrop-filter:blur(6px);z-index:10}
+header h1{font-size:17px;margin:0;color:var(--title);font-weight:700;letter-spacing:-.01em;display:flex;align-items:baseline;gap:8px}
 header .sp{flex:1}
+
 button{background:var(--panel);color:var(--text);border:1px solid var(--border);
-  border-radius:8px;padding:8px 12px;cursor:pointer;font-size:13px}
+  border-radius:var(--radius-sm);padding:8px 13px;cursor:pointer;font-size:13px;font-weight:500;
+  transition:border-color .12s,background .12s,transform .05s}
 button:hover{border-color:var(--accent)}
-button.primary{background:var(--accent);color:#04101d;border-color:var(--accent);font-weight:600}
+button:active{transform:translateY(1px)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.primary{background:linear-gradient(180deg,#5cb4ff,#3c96ee);color:#03101d;border-color:#3c96ee;font-weight:700}
+button.primary:hover{filter:brightness(1.06)}
 button.ghost{background:transparent}
-.wrap{display:grid;grid-template-columns:380px 1fr;gap:18px;padding:18px;align-items:start}
-@media(max-width:900px){.wrap{grid-template-columns:1fr}}
-.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;
-  padding:14px 16px;margin-bottom:16px}
-.card h2{font-size:13px;margin:0 0 10px;color:var(--title);text-transform:uppercase;
-  letter-spacing:.04em}
-.card h3{font-size:12px;color:var(--muted);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.03em}
-label{display:block;font-size:11px;color:var(--muted);margin:8px 0 3px}
+button.rm{background:transparent;border-color:transparent;color:var(--muted);padding:4px 8px}
+button.rm:hover{color:var(--bad);border-color:transparent}
+
+.wrap{display:grid;grid-template-columns:390px 1fr;gap:20px;padding:20px;align-items:start;max-width:1600px;margin:0 auto}
+@media(max-width:960px){.wrap{grid-template-columns:1fr}}
+
+.card{background:linear-gradient(180deg,var(--panel),var(--panel) 60%,var(--panel2));
+  border:1px solid var(--border);border-radius:var(--radius);
+  padding:14px 16px;margin-bottom:14px;box-shadow:0 1px 0 rgba(255,255,255,.02) inset,0 6px 16px -12px rgba(0,0,0,.6)}
+.card h2{font-size:12.5px;margin:0 0 11px;color:var(--title);text-transform:uppercase;
+  letter-spacing:.06em;font-weight:700;display:flex;align-items:center;gap:8px}
+.card h3{font-size:11.5px;color:var(--muted);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+
+/* collapsible "advanced" sections */
+details.card{padding:0;overflow:hidden}
+details.card>summary{list-style:none;cursor:pointer;padding:13px 16px;display:flex;align-items:center;
+  gap:8px;justify-content:space-between;font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;
+  color:var(--title);font-weight:700;user-select:none}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary .chev{color:var(--muted);transition:transform .15s;font-size:11px}
+details[open].card>summary .chev{transform:rotate(90deg)}
+details.card>.body{padding:2px 16px 14px}
+details.card>summary:hover{color:var(--accent2)}
+
+label{display:block;font-size:11px;color:var(--muted);margin:9px 0 4px;font-weight:500}
 input,select{width:100%;background:var(--panel2);border:1px solid var(--border);
-  color:var(--text);border-radius:7px;padding:7px 8px;font-size:13px}
-input:focus,select:focus{outline:none;border-color:var(--accent)}
+  color:var(--text);border-radius:var(--radius-sm);padding:8px 9px;font-size:13px;font-family:inherit}
+input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(74,168,255,.15)}
 .row{display:flex;gap:8px}.row>*{flex:1}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th{color:var(--muted);font-weight:600;text-align:left;padding:6px 6px;border-bottom:1px solid var(--border);font-size:11px}
-td{padding:3px 6px;border-bottom:1px solid #18293c}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{color:var(--muted);font-weight:700;text-align:left;padding:6px 6px;border-bottom:1px solid var(--border);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
+td{padding:5px 6px;border-bottom:1px solid #17293c}
+tr:last-child td{border-bottom:none}
 td input{padding:5px 6px}
 td.r,th.r{text-align:right}
 .num{font-variant-numeric:tabular-nums}
-.tag{font-size:10px;padding:1px 6px;border-radius:10px;background:#22405f;color:#bcd2ea}
+
+.tag{font-size:10px;padding:2px 7px;border-radius:20px;background:#22405f;color:#bcd2ea;font-weight:600}
 .tag.auto{background:#3a2f12;color:#ffce85}
-.summary{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:6px}
-.summary .m{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:10px 14px;min-width:120px}
-.summary .m b{display:block;font-size:22px;color:var(--title);font-variant-numeric:tabular-nums}
-.summary .m span{font-size:11px;color:var(--muted)}
-.bar{height:8px;background:#1d2f44;border-radius:5px;overflow:hidden;margin-top:3px}
-.bar>i{display:block;height:100%;background:var(--accent)}
-.score-row{display:flex;align-items:center;gap:10px;margin:7px 0}
-.score-row .lab{width:90px;color:var(--muted);text-transform:capitalize;font-size:12px}
-.score-row .val{width:46px;text-align:right;font-variant-numeric:tabular-nums}
+.tag.opt{background:#1c2c40;color:var(--muted)}
+
+.summary{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.summary .m{background:var(--panel2);border:1px solid var(--border);border-radius:var(--radius-sm);
+  padding:11px 15px;min-width:120px;transition:border-color .15s}
+.summary .m:hover{border-color:#33547a}
+.summary .m b{display:block;font-size:23px;color:var(--title);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.summary .m span{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+
+.bar{height:8px;background:#182a3d;border-radius:5px;overflow:hidden;margin-top:3px}
+.bar>i{display:block;height:100%;background:var(--accent);border-radius:5px}
+.score-row{display:flex;align-items:center;gap:10px;margin:8px 0}
+.score-row .lab{width:92px;color:var(--muted);text-transform:capitalize;font-size:12px;font-weight:500}
+.score-row .val{width:40px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+
 .pill{display:inline-block;font-size:11px;color:var(--muted);border:1px dashed var(--border);
-  border-radius:8px;padding:2px 8px;margin:2px 4px 2px 0}
-.issue{border-left:3px solid var(--warn);padding:6px 10px;margin:6px 0;background:var(--panel2);border-radius:0 8px 8px 0}
-.drill{border:1px solid var(--border);border-radius:9px;padding:9px 11px;margin:7px 0;background:var(--panel2)}
-.drill b{color:var(--title)} .drill .meta{font-size:11px;color:var(--muted);margin-top:3px}
+  border-radius:8px;padding:3px 9px;margin:2px 4px 2px 0;cursor:pointer;transition:border-color .12s,color .12s}
+.pill:hover{border-color:var(--bad);color:var(--bad)}
+.issue{border-left:3px solid var(--warn);padding:7px 11px;margin:7px 0;background:var(--panel2);border-radius:0 8px 8px 0}
+.drill{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--panel2)}
+.drill b{color:var(--title)} .drill .meta{font-size:11px;color:var(--muted);margin-top:4px}
 .muted{color:var(--muted)} .small{font-size:12px}
-.transport{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap}
-.transport button{padding:6px 9px}
-video{width:100%;border-radius:9px;background:#000;margin-top:8px}
-.capture{display:flex;gap:8px;margin-top:8px}
-.capture select{flex:2}.capture button{flex:1}
-.addrm{display:flex;gap:6px;margin-top:6px}
-.addrm button{padding:5px 9px;font-size:12px}
-.note{font-size:11px;color:var(--muted);margin-top:6px}
-.err{color:var(--bad);font-size:12px;margin-top:6px}
-.kbd{font-family:monospace;background:#0a141f;border:1px solid var(--border);border-radius:4px;padding:0 5px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+.transport{display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.transport button{padding:7px 10px}
+video{width:100%;border-radius:var(--radius-sm);background:#000;margin-top:8px;display:block}
+.capture{display:flex;gap:8px;margin-top:10px}
+.capture select{flex:2}.capture button{flex:1;white-space:nowrap}
+.addrm{display:flex;gap:6px;margin-top:8px}
+.addrm button{padding:6px 10px;font-size:12px}
+.note{font-size:11.5px;color:var(--muted);margin-top:7px;line-height:1.5}
+.err{color:var(--bad);font-size:12.5px;margin:0 0 12px;padding:9px 12px;background:rgba(255,107,107,.08);
+  border:1px solid rgba(255,107,107,.25);border-radius:var(--radius-sm)}
+.err:empty{display:none}
+.kbd{font-family:ui-monospace,Menlo,monospace;background:#081119;border:1px solid var(--border);border-radius:4px;padding:0 5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:600px){.grid2{grid-template-columns:1fr}}
 .grid2>div h2{margin-top:0}
 .flex{display:flex;gap:16px;flex-wrap:wrap}
+
+/* results tabs */
+.tabs{display:flex;gap:2px;margin-bottom:14px;border-bottom:1px solid var(--border);flex-wrap:wrap;
+  position:sticky;top:57px;background:var(--bg);z-index:4;padding-top:2px}
+.tabs button{background:transparent;border:none;border-radius:0;border-bottom:2px solid transparent;
+  padding:10px 4px;margin-right:18px;color:var(--muted);font-weight:700;font-size:12.5px;
+  text-transform:uppercase;letter-spacing:.04em}
+.tabs button:hover{color:var(--text)}
+.tabs button.active{color:var(--accent2);border-bottom-color:var(--accent)}
+.tabpanel{display:none}
+.tabpanel.active{display:block;animation:fade .12s ease-out}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+
+.stepnote{font-size:11.5px;color:var(--muted);margin:-4px 0 12px;line-height:1.5}
 </style>
 </head>
 <body>
 <header>
-  <h1>🏊 SWIM AI <span class="muted small">— Race Analysis</span></h1>
+  <h1>🏊 SWIM AI <span class="muted small">— Session Analysis &amp; Coaching</span></h1>
   <div class="sp"></div>
   <button id="btnSample" class="ghost">Load sample</button>
   <button id="btnAuto">Auto-detect</button>
+  <button id="btnShare">🔗 Share link</button>
   <button id="btnPdf" class="primary">Export PDF</button>
 </header>
 
@@ -85,7 +144,8 @@ video{width:100%;border-radius:9px;background:#000;margin-top:8px}
   <!-- LEFT: setup + video + marking + editable inputs -->
   <div>
     <div class="card">
-      <h2>Race setup</h2>
+      <h2>Session setup</h2>
+      <div class="stepnote">Works for one continuous swim — a full race or a single training rep.</div>
       <label>Swimmer</label><input id="c_swimmer"/>
       <div class="row">
         <div><label>Stroke</label>
@@ -105,42 +165,47 @@ video{width:100%;border-radius:9px;background:#000;margin-top:8px}
         <div><label>Distance (m)</label><input id="c_distance" type="number" step="5"/></div>
         <div><label>Date</label><input id="c_date" type="date"/></div>
       </div>
-      <label>Event name</label><input id="c_event"/>
-      <label>Start / gun video time (s)</label><input id="c_start" type="number" step="0.01"/>
+      <label>Event / set name</label><input id="c_event" placeholder="e.g. 8x100 free @1:30, or 50 free heat 3"/>
+      <label>Start video time (s)</label><input id="c_start" type="number" step="0.01"/>
     </div>
 
     <div class="card">
-      <h2>Video &amp; marking</h2>
+      <h2>Video</h2>
       <input id="file" type="file" accept="video/*"/>
       <video id="vid" controls playsinline></video>
       <div class="transport">
-        <button data-step="-1f">⏮ frame</button>
+        <button data-step="-1f" title="Previous frame">⏮ frame</button>
         <button data-step="-0.1">−0.1s</button>
-        <button data-step="play">▶ / ⏸</button>
+        <button data-step="play" title="Space">▶ / ⏸</button>
         <button data-step="0.1">+0.1s</button>
-        <button data-step="1f">frame ⏭</button>
+        <button data-step="1f" title="Next frame">frame ⏭</button>
         <span class="muted small">t = <b id="curT" class="num">0.00</b>s</span>
       </div>
       <div class="capture">
         <select id="markTarget"></select>
         <button class="primary" id="btnCapture">◉ Capture @ frame</button>
       </div>
-      <div class="note">Pick a target, scrub the video to the exact frame, then Capture.
+      <div class="note">Pick a target above, scrub the video to the exact frame, then Capture.
         Keys: <span class="kbd">←</span>/<span class="kbd">→</span> frame, <span class="kbd">space</span> play.</div>
-      <div id="mlStatus" class="note"></div>
-      <h3>ML auto-detect (calibration)</h3>
-      <div class="small muted">Click two points on the video at known pool distances, then run ML detection.</div>
-      <div class="row" style="margin-top:6px">
-        <div><label>Ref A distance (m)</label><input id="calDa" type="number" step="1" value="0"></div>
-        <button id="calPickA" style="flex:0 0 auto;align-self:flex-end">Set A @ click</button>
-      </div>
-      <div class="row">
-        <div><label>Ref B distance (m)</label><input id="calDb" type="number" step="1" value="25"></div>
-        <button id="calPickB" style="flex:0 0 auto;align-self:flex-end">Set B @ click</button>
-      </div>
-      <div id="calInfo" class="note">Ref A: — • Ref B: —</div>
-      <button id="btnMl" class="primary" style="margin-top:6px;width:100%">⚙ Run ML auto-detect</button>
     </div>
+
+    <details class="card">
+      <summary>Auto-detect (ML calibration) <span class="chev">▸</span></summary>
+      <div class="body">
+        <div id="mlStatus" class="note" style="margin-top:0"></div>
+        <div class="small muted">Click two points on the video at known pool distances, then run ML detection.</div>
+        <div class="row" style="margin-top:8px">
+          <div><label>Ref A distance (m)</label><input id="calDa" type="number" step="1" value="0"></div>
+          <button id="calPickA" style="flex:0 0 auto;align-self:flex-end">Set A @ click</button>
+        </div>
+        <div class="row">
+          <div><label>Ref B distance (m)</label><input id="calDb" type="number" step="1" value="25"></div>
+          <button id="calPickB" style="flex:0 0 auto;align-self:flex-end">Set B @ click</button>
+        </div>
+        <div id="calInfo" class="note">Ref A: — • Ref B: —</div>
+        <button id="btnMl" class="primary" style="margin-top:8px;width:100%">⚙ Run ML auto-detect</button>
+      </div>
+    </details>
 
     <div class="card">
       <h2>Markers <span class="muted small">(editable)</span></h2>
@@ -148,10 +213,14 @@ video{width:100%;border-radius:9px;background:#000;margin-top:8px}
       <div class="addrm"><button id="addMarker">+ marker</button></div>
     </div>
 
-    <div class="card">
-      <h2>Dive start <span class="muted small">(editable)</span></h2>
-      <div id="diveFields"></div>
-    </div>
+    <details class="card">
+      <summary>Start details <span class="tag opt">optional · diving block</span> <span class="chev">▸</span></summary>
+      <div class="body">
+        <div class="note" style="margin-top:0">Only needed for a competition block start. Skip this for a
+          push-off training rep — the swim still analyses fine without it.</div>
+        <div id="diveFields"></div>
+      </div>
+    </details>
 
     <div class="card">
       <h2>Stroke counts / length</h2>
@@ -163,16 +232,18 @@ video{width:100%;border-radius:9px;background:#000;margin-top:8px}
 
     <div class="card" id="turnCard">
       <h2>Turns <span class="muted small">(editable)</span></h2>
+      <div class="note" style="margin-top:0">Matters most for multi-length swims — most training reps turn at
+        least once, so it's worth reviewing even for non-race sets.</div>
       <div id="turnFields"></div>
       <div class="addrm"><button id="addTurn">+ turn</button></div>
     </div>
 
     <div class="card">
       <h2>📚 Library</h2>
-      <button id="btnSave" class="primary" style="width:100%">💾 Save current race</button>
+      <button id="btnSave" class="primary" style="width:100%">💾 Save current session</button>
       <div class="row" style="margin-top:8px">
         <input id="libFilter" placeholder="filter by swimmer"/>
-        <button id="libRefresh" style="flex:0 0 auto">↻</button>
+        <button id="libRefresh" style="flex:0 0 auto" title="Refresh">↻</button>
       </div>
       <div id="libList" class="small" style="margin-top:8px"></div>
     </div>
@@ -181,45 +252,64 @@ video{width:100%;border-radius:9px;background:#000;margin-top:8px}
   <!-- RIGHT: live results -->
   <div>
     <div id="err" class="err"></div>
-    <div class="card" id="progCard" style="display:none">
-      <h2>📈 Progress <span id="progName" class="muted small"></span></h2>
-      <div class="summary" id="progStats"></div>
-      <div id="progChart"></div>
-    </div>
-    <div class="card">
-      <h2>Summary</h2>
-      <div class="summary" id="summary"></div>
+
+    <div class="tabs">
+      <button class="active" data-tab="overview">Overview</button>
+      <button data-tab="splits">Splits</button>
+      <button data-tab="stroke">Stroke</button>
+      <button data-tab="start">Start &amp; turns</button>
+      <button data-tab="coach">Coaching</button>
     </div>
 
-    <div class="grid2">
+    <section class="tabpanel active" data-tab="overview">
+      <div class="card" id="progCard" style="display:none">
+        <h2>📈 Progress <span id="progName" class="muted small"></span></h2>
+        <div class="summary" id="progStats"></div>
+        <div class="muted small" style="margin-top:10px">Final time</div>
+        <div id="progChart"></div>
+        <div class="muted small" style="margin-top:6px">Technique scores (0–100)</div>
+        <div id="progScoreChart"></div>
+      </div>
+      <div class="card">
+        <h2>Summary</h2>
+        <div class="summary" id="summary"></div>
+      </div>
       <div class="card"><h2>Markers &amp; race time</h2><div id="r_markers"></div></div>
-      <div class="card"><h2>Cumulative 25m splits</h2><div id="r_cum"></div></div>
-    </div>
-    <div class="grid2">
-      <div class="card"><h2>Segment splits / 25m</h2><div id="r_seg25"></div></div>
+    </section>
+
+    <section class="tabpanel" data-tab="splits">
+      <div class="grid2">
+        <div class="card"><h2>Cumulative 25m splits</h2><div id="r_cum"></div></div>
+        <div class="card"><h2>Segment splits / 25m</h2><div id="r_seg25"></div></div>
+      </div>
       <div class="card"><h2>Segment splits / 50m</h2><div id="r_seg50"></div></div>
-    </div>
+      <div class="card">
+        <h2>Incremental splits &amp; velocity</h2>
+        <div id="r_incr"></div>
+        <div id="chart"></div>
+      </div>
+    </section>
 
-    <div class="card">
-      <h2>Incremental splits &amp; velocity</h2>
-      <div id="r_incr"></div>
-      <div id="chart"></div>
-    </div>
+    <section class="tabpanel" data-tab="stroke">
+      <div class="grid2">
+        <div class="card"><h2>Stroke rate</h2><div id="r_rate"></div></div>
+        <div class="card"><h2>Stroke length (est.)</h2><div id="r_len"></div></div>
+      </div>
+    </section>
 
-    <div class="grid2">
-      <div class="card"><h2>Stroke rate</h2><div id="r_rate"></div></div>
-      <div class="card"><h2>Stroke length (est.)</h2><div id="r_len"></div></div>
-    </div>
+    <section class="tabpanel" data-tab="start">
+      <div class="grid2">
+        <div class="card"><h2>Dive start</h2><div id="r_dive"></div></div>
+        <div class="card"><h2>Turns</h2><div id="r_turns"></div></div>
+      </div>
+    </section>
 
-    <div class="grid2">
-      <div class="card"><h2>Dive start</h2><div id="r_dive"></div></div>
-      <div class="card"><h2>Turns</h2><div id="r_turns"></div></div>
-    </div>
-
-    <div class="card">
-      <h2>🧠 AI coaching</h2>
-      <div id="r_coach"></div>
-    </div>
+    <section class="tabpanel" data-tab="coach">
+      <div class="card">
+        <h2>🧠 AI coaching</h2>
+        <div id="r_coach"></div>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -450,6 +540,17 @@ $("#btnPdf").addEventListener("click",async()=>{
   const blob=await r.blob();const u=URL.createObjectURL(blob);const a=ce("a");a.href=u;
   a.download=(race.config.swimmer||"race")+".pdf";a.click();URL.revokeObjectURL(u);
 });
+$("#btnShare").addEventListener("click",async()=>{
+  $("#err").textContent="Creating share link…";
+  try{
+    const r=await fetch("/api/share",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({race})});
+    const j=await r.json();
+    if(!r.ok){$("#err").textContent="⚠ "+(j.error||"share failed");return;}
+    const url=location.origin+"/s/"+j.id;
+    try{await navigator.clipboard.writeText(url);}catch(e){}
+    $("#err").innerHTML=`Read-only report ready: <a href="${url}" target="_blank" rel="noopener">${url}</a> <span class="muted">(copied to clipboard)</span>`;
+  }catch(e){$("#err").textContent="⚠ share failed: "+e;}
+});
 
 /* ---------- ML calibration ---------- */
 let calMode=null; const calState={a:null,b:null};
@@ -493,7 +594,7 @@ async function refreshLibrary(){
   const url="/api/library/list"+(f?("?swimmer="+encodeURIComponent(f)):"");
   let races=[]; try{races=(await(await fetch(url)).json()).races;}catch(e){}
   const el=$("#libList"); el.innerHTML="";
-  if(!races.length){el.innerHTML="<div class='muted'>No saved races yet.</div>";return;}
+  if(!races.length){el.innerHTML="<div class='muted'>No saved sessions yet.</div>";return;}
   races.forEach(e=>{
     const ov=(e.scores&&e.scores.overall!=null)?(" • score "+e.scores.overall):"";
     const d=ce("div","drill"); d.style.cursor="pointer";
@@ -521,6 +622,29 @@ async function loadProgress(swimmer){
     <div class="m"><b>${impTxt}</b><span>Since first session</span></div>
     <div class="m"><b>${pr.count}</b><span>Sessions</span></div>`;
   $("#progChart").innerHTML=progChart(pr.sessions);
+  $("#progScoreChart").innerHTML=scoreChart(pr.score_series||{});
+}
+const SCORE_COLORS={overall:"#4aa8ff",streamline:"#5ad19a",kick:"#ffb84a",undulation:"#c98bff",start:"#ff7a7a",turn:"#7ad0ff",race:"#e0e060"};
+function scoreChart(series){
+  const dims=Object.keys(series).filter(d=>(series[d]||[]).length>=2);
+  if(!dims.length)return"<div class='note'>Save 2+ sessions for this swimmer to see technique trends.</div>";
+  const W=560,H=150,pl=26,pr2=10,pb=22,pt=12;
+  // shared x-axis across all dims: union of dates in chronological order
+  const dates=[...new Set(dims.flatMap(d=>series[d].map(p=>p[0])))].sort();
+  const xi=d=>dates.indexOf(d);
+  const X=i=>pl+(dates.length<2?0.5:i/(dates.length-1))*(W-pl-pr2);
+  const Y=v=>pt+(1-Math.max(0,Math.min(100,v))/100)*(H-pb-pt);
+  const gridY=[0,50,100].map(v=>`<line x1="${pl}" y1="${Y(v).toFixed(1)}" x2="${W-pr2}" y2="${Y(v).toFixed(1)}" stroke="#26324a" stroke-width="1"/>
+    <text x="2" y="${(Y(v)+3).toFixed(1)}" fill="#8aa0b8" font-size="9">${v}</text>`).join("");
+  const lines=dims.map(d=>{
+    const col=SCORE_COLORS[d]||"#9fb3c8";
+    const pts=series[d].slice().sort((a,b)=>a[0]<b[0]?-1:1);
+    const path=pts.map((p,k)=>(k?"L":"M")+X(xi(p[0])).toFixed(1)+" "+Y(p[1]).toFixed(1)).join(" ");
+    const dots=pts.map(p=>`<circle cx="${X(xi(p[0])).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="3" fill="${col}"/>`).join("");
+    return `<path d="${path}" fill="none" stroke="${col}" stroke-width="2"/>${dots}`;
+  }).join("");
+  const legend=dims.map(d=>`<span style="color:${SCORE_COLORS[d]||'#9fb3c8'};margin-right:10px;font-size:11px">● ${d}</span>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;margin-top:4px">${gridY}${lines}</svg><div style="margin-top:2px">${legend}</div>`;
 }
 function progChart(sessions){
   const pts=sessions.filter(s=>s.final_time_s); if(pts.length<2)return"<div class='note'>Save more sessions for this swimmer to see a trend.</div>";
@@ -534,6 +658,14 @@ function progChart(sessions){
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;margin-top:6px"><path d="${path}" fill="none" stroke="#4aa8ff" stroke-width="2"/>${dots}</svg>`;
 }
 function bootExtras(){ loadMlStatus(); refreshLibrary(); }
+
+/* ---------- results tabs ---------- */
+document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.remove("active"));
+  document.querySelectorAll(".tabpanel").forEach(p=>p.classList.remove("active"));
+  b.classList.add("active");
+  document.querySelector('.tabpanel[data-tab="'+b.dataset.tab+'"]').classList.add("active");
+}));
 
 /* ---------- boot ---------- */
 renderInputs(); analyze(); bootExtras();

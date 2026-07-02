@@ -24,6 +24,10 @@ finswim_out/
 exports/
 runs/
 
+# User-generated data (saved sessions & shared reports)
+shares/
+library/*.json
+
 # User uploads / media
 uploads/
 *.mp4

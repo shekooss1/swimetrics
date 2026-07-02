@@ -43,6 +43,7 @@ from race.auto_detect import (  # noqa: E402
 )
 from coaching.race_coach import build_coaching            # noqa: E402
 from race import library as lib                           # noqa: E402
+from race import share as sharemod                        # noqa: E402
 from tests.fixtures import mcevoy_50_free                 # noqa: E402
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -116,6 +117,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200 if e else 404, e or {"error": "not found"})
         if path == "/api/library/progress":
             return self._json(200, {"progress": lib.progress(q.get("swimmer", [""])[0])})
+        if path.startswith("/s/"):
+            share_id = path[len("/s/"):]
+            entry = sharemod.get_share(share_id)
+            html = sharemod.render_share_html(entry)
+            return self._send(200 if entry else 404, html.encode("utf-8"),
+                              "text/html; charset=utf-8")
         if path.startswith("/static/"):
             return self._serve_static(os.path.basename(path), _ctype(path))
         return self._json(404, {"error": "not found"})
@@ -151,6 +158,11 @@ class Handler(BaseHTTPRequestHandler):
                     race = estimate_race(vp or None, cfg,
                                          duration_s=body.get("duration_s"))
                 return self._json(200, {"race": race.to_dict()})
+            if path == "/api/share":
+                entry = sharemod.create_share(body["race"])
+                host = self.headers.get("Host", "")
+                url = f"http://{host}/s/{entry['id']}" if host else f"/s/{entry['id']}"
+                return self._json(200, {"id": entry["id"], "url": url})
             if path == "/api/library/save":
                 return self._json(200, {"entry": lib.save_race(body["race"])})
             if path == "/api/library/delete":
