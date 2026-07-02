@@ -183,6 +183,12 @@ video{width:100%;border-radius:var(--radius-sm);background:#000;margin-top:8px;d
       </div>
       <div class="trackbar">
         <button class="primary" id="btnTrack">◍ Run tracking overlay</button>
+        <select id="trackDevice" class="small" title="Compute device">
+          <option value="">Device: Auto</option>
+          <option value="0">GPU (CUDA)</option>
+          <option value="cpu">CPU</option>
+        </select>
+        <label class="small" style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="trackFull"/> every frame</label>
         <label class="small" style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="ovToggle" checked/> show overlay</label>
         <span class="muted small" id="trackInfo"></span>
       </div>
@@ -438,10 +444,14 @@ window.addEventListener("resize",drawOverlay);
 $("#ovToggle").addEventListener("change",drawOverlay);
 $("#btnTrack").addEventListener("click",async()=>{
   if(!videoPath){$("#trackInfo").textContent="Upload a video first.";return;}
-  const btn=$("#btnTrack"); btn.disabled=true; $("#trackInfo").textContent="Running pose model… (first run loads weights, can take a bit)";
+  const btn=$("#btnTrack"); btn.disabled=true;
+  const device=$("#trackDevice").value||null;         // "" -> null (auto)
+  const every=$("#trackFull").checked?1:2;            // full-frame vs sampled
+  const devTxt=device==="0"?"GPU":device==="cpu"?"CPU":"auto";
+  $("#trackInfo").textContent=`Running pose model on ${devTxt}${every===1?" (every frame)":""}… first run loads weights.`;
   try{
     const r=await fetch("/api/track",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({video_path:videoPath, sample_every:2, device:$("#c_device")?$("#c_device").value:null})});
+      body:JSON.stringify({video_path:videoPath, sample_every:every, device})});
     const j=await r.json();
     if(!r.ok){$("#trackInfo").textContent="⚠ "+(j.error||"tracking failed");btn.disabled=false;return;}
     trackData=j;

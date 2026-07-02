@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 from typing import Dict, Optional
 
 # analyze_finswim.py lives at the project root; reuse its schema + smoother so the
@@ -29,6 +30,29 @@ from typing import Dict, Optional
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
+
+# Loading YOLO weights (and, on GPU, building the CUDA context + cuDNN autotune)
+# costs several seconds and is paid on *every* request otherwise. Cache one model
+# per (weights, device) so that warmup is paid once; the lock also serialises
+# inference, since Ultralytics predict isn't guaranteed thread-safe and this is a
+# single-coach local server.
+_MODEL_CACHE: Dict[tuple, object] = {}
+_MODEL_LOCK = threading.Lock()
+
+
+def _get_model(weights: str, device: Optional[str]):
+    key = (os.path.abspath(weights), str(device))
+    model = _MODEL_CACHE.get(key)
+    if model is None:
+        from ultralytics import YOLO
+        model = YOLO(weights)
+        if device not in (None, "", "cpu"):
+            try:
+                model.to(device if str(device).startswith("cuda") else f"cuda:{device}")
+            except Exception:
+                pass
+        _MODEL_CACHE[key] = model
+    return model
 
 
 def track_video(
@@ -43,7 +67,6 @@ def track_video(
     """Run pose on `video_path` and return per-frame overlay data (see module doc)."""
     import cv2
     import numpy as np
-    from ultralytics import YOLO
     import analyze_finswim as af   # NAMES, SKELETON, ANGLES, N, THR, KPSmoother, angle
 
     if not os.path.exists(weights):
@@ -52,7 +75,7 @@ def track_video(
         raise FileNotFoundError(f"video not found: {video_path}")
 
     THR = af.THR
-    model = YOLO(weights)
+    model = _get_model(weights, device)
     cap = cv2.VideoCapture(video_path)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
@@ -70,7 +93,8 @@ def track_video(
         if not ok or (max_frames and idx >= max_frames):
             break
         if idx % step == 0:
-            r = model.predict(frame, conf=conf, device=device, verbose=False)[0]
+            with _MODEL_LOCK:
+                r = model.predict(frame, conf=conf, device=device, verbose=False)[0]
             rec = {"t": round(idx / fps, 3), "frame": idx,
                    "box": None, "track_id": None, "conf": None,
                    "kp": None, "angles": {}, "kicks": kicks_live}
