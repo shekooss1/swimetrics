@@ -1,0 +1,27 @@
+# YOLOv8-pose training config for the FINSWIM-20 monofin keypoint schema.
+# Train: see train/train_pose.py  (run on a Colab GPU).
+#
+# Folder layout expected (after labeling + split):
+#   dataset/images/train/*.jpg   dataset/labels/train/*.txt
+#   dataset/images/val/*.jpg     dataset/labels/val/*.txt
+# Each label .txt line (YOLO pose):  cls cx cy w h  px1 py1 v1 ... px20 py20 v20
+# (normalized 0-1; v = 0 missing, 1 occluded/underwater, 2 visible)
+
+path: ../dataset
+train: images/train
+val: images/val
+test: images/test
+
+# 17 keypoints, each (x, y, visibility) — YOUR Roboflow order:
+# 0 nose, 1 left_shoulder, 2 right_shoulder, 3 left_elbow, 4 right_elbow,
+# 5 left_wrist, 6 right_wrist, 7 left_hip, 8 right_hip, 9 left_knee, 10 right_knee,
+# 11 left_ankle, 12 right_ankle, 13 right_fin, 14 left_fin, 15 center_fin, 16 chest
+kpt_shape: [17, 3]
+
+# Left<->right swap for horizontal-flip augmentation: each index -> its mirror.
+# 1<->2 sh, 3<->4 el, 5<->6 wr, 7<->8 hip, 9<->10 knee, 11<->12 ankle, 13<->14 fin.
+# Midline points map to themselves: nose(0), center_fin(15), chest(16).
+flip_idx: [0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13, 15, 16]
+
+names:
+  0: swimmer

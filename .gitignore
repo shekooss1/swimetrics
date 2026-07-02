@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Model weights / large binary artifacts
+*.pt
+*.onnx
+*.engine
+*.pth
+
+# Datasets
+dataset/
+
+# Generated outputs & runs
+finswim_out/
+exports/
+runs/
+
+# User uploads / media
+uploads/
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

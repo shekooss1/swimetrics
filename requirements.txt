@@ -1,0 +1,11 @@
+# --- Core (race analysis, GUI, PDF) ---
+numpy>=1.24
+reportlab>=4.0
+opencv-python>=4.8        # video metadata + auto-detect (use opencv-python-headless on servers)
+
+# The web GUI uses only the Python standard library (http.server) — no Flask needed.
+
+# --- Optional: ML auto-detection (only if you want pose/detection from video) ---
+# ultralytics>=8.0         # YOLOv8 detector + pose
+# torch>=2.0               # backend for ultralytics
+# onnxruntime>=1.16        # RTMPose ONNX backend (CPU)  / onnxruntime-gpu for CUDA
