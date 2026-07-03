@@ -489,6 +489,25 @@ def main() -> int:
             print("  (coaching step skipped:", e, ")")
             report = None
 
+    # ---- optional grounded LLM narration ----
+    # Off by default. Enable with SWIMAI_LLM_COACH=1 (+ ANTHROPIC_API_KEY). Only
+    # a note that stays within the measured numbers is written out.
+    if report is not None and os.getenv("SWIMAI_LLM_COACH", "").strip().lower() in ("1", "true", "yes"):
+        try:
+            from coaching.llm_coach import build_llm_coaching
+            llm = build_llm_coaching(report)
+            if llm.get("available") and llm["grounding"]["grounded"]:
+                with open(os.path.join(a.out, "coaching_llm.txt"), "w", encoding="utf-8") as fh:
+                    fh.write(llm["text"] + "\n")
+                report["llm_coaching"] = llm["text"]
+            elif llm.get("available"):
+                print("  (LLM note discarded - cited unmeasured numbers:",
+                      llm["grounding"]["unsupported_numbers"], ")")
+            else:
+                print("  (LLM coaching skipped:", llm.get("reason"), ")")
+        except Exception as e:
+            print("  (LLM coaching step skipped:", e, ")")
+
     # burn a coaching card onto the end of the video + save it as an image
     if report is not None and card_lines is not None:
         card = render_card(np.zeros((H, W, 3), np.uint8), report, cv2)
@@ -513,6 +532,9 @@ def main() -> int:
             print(" Drills:")
             for dr in report["drills"]:
                 print(f"   - {dr['name']} ({dr['for']}) - {dr['reps']}")
+        if report.get("llm_coaching"):
+            print("\n --- AI coach (grounded in the numbers above) ---")
+            print(" " + report["llm_coaching"].replace("\n", "\n "))
         print(f" Full report: {os.path.join(a.out, 'coaching_report.md')}")
     print(f"\nOpen {a.out}/annotated.mp4  (skeleton + angles + coaching card).")
     if rate < 40:

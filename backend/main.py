@@ -28,6 +28,7 @@ from fastapi.staticfiles import StaticFiles
 from . import auth
 from .emailer import EmailNotConfigured, send_report_email, send_reset_email
 from .pipeline import ALLOW_DEMO, DEFAULT_WEIGHTS, analyze_video_file
+from .ratelimit import RateLimiter, retry_after_seconds
 from .schemas import (
     AnalysisReport,
     AuthResponse,
@@ -59,6 +60,71 @@ app.add_middleware(
 )
 
 
+# ---------------------------------------------------------------------------
+# Rate limiting
+# ---------------------------------------------------------------------------
+# Protects the token/compute-heavy analyze endpoints (video pose + optional LLM
+# coaching) and throttles auth brute-forcing. Limits are per signed-in user, or
+# per client IP for anonymous callers. Tune or disable via env:
+#     RATE_LIMIT_ENABLED=0            # turn the limiter off entirely
+#     RATE_LIMIT_ANALYZE=5/minute,50/day
+#     RATE_LIMIT_AUTH=10/minute,100/hour
+#     TRUST_PROXY=1                   # read client IP from X-Forwarded-For
+#                                       (ONLY behind a trusted reverse proxy)
+_RL_ON = os.getenv("RATE_LIMIT_ENABLED", "1").strip().lower() not in ("0", "false", "no")
+_TRUST_PROXY = os.getenv("TRUST_PROXY", "0").strip().lower() in ("1", "true", "yes")
+_analyze_limiter = RateLimiter(
+    os.getenv("RATE_LIMIT_ANALYZE", "5/minute,50/day") if _RL_ON else "", name="analyze")
+_auth_limiter = RateLimiter(
+    os.getenv("RATE_LIMIT_AUTH", "10/minute,100/hour") if _RL_ON else "", name="auth")
+
+
+def _client_ip(request: Request) -> str:
+    # X-Forwarded-For is client-controlled unless a trusted proxy sets it, so we
+    # only honour it when TRUST_PROXY is on — otherwise a caller could spoof the
+    # header to get a fresh bucket per request.
+    if _TRUST_PROXY:
+        xff = request.headers.get("x-forwarded-for")
+        if xff:
+            return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _rate_key(request: Request) -> str:
+    """Identify the caller: the signed-in user if the bearer token is valid,
+    else the client IP. Keying by user first stops someone dodging their limit
+    by dropping the Authorization header."""
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        email = auth.verify_session_token(header[7:].strip())
+        if email:
+            return f"user:{email}"
+    return f"ip:{_client_ip(request)}"
+
+
+def _enforce(limiter: RateLimiter, request: Request) -> None:
+    if not limiter.enabled:
+        return
+    wait = limiter.hit(f"{limiter.name}:{_rate_key(request)}")
+    if wait is not None:
+        seconds = retry_after_seconds(wait)
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many requests — please wait {seconds}s and try again.",
+            headers={"Retry-After": str(seconds)},
+        )
+
+
+def analyze_rate_limit(request: Request) -> None:
+    """Dependency: throttle the expensive analyze/email endpoints."""
+    _enforce(_analyze_limiter, request)
+
+
+def auth_rate_limit(request: Request) -> None:
+    """Dependency: throttle auth endpoints to blunt brute-force / abuse."""
+    _enforce(_auth_limiter, request)
+
+
 @app.get("/api/health")
 def health() -> dict:
     weights_ok = os.path.exists(DEFAULT_WEIGHTS)
@@ -68,10 +134,16 @@ def health() -> dict:
         "weightsAvailable": weights_ok,
         # True when uploads return a labelled demo report instead of real analysis.
         "demoMode": (not weights_ok) and ALLOW_DEMO,
+        "rateLimit": {
+            "enabled": _analyze_limiter.enabled or _auth_limiter.enabled,
+            "analyze": os.getenv("RATE_LIMIT_ANALYZE", "5/minute,50/day") if _RL_ON else None,
+            "auth": os.getenv("RATE_LIMIT_AUTH", "10/minute,100/hour") if _RL_ON else None,
+        },
     }
 
 
-@app.post("/api/analyze", response_model=AnalysisReport)
+@app.post("/api/analyze", response_model=AnalysisReport,
+          dependencies=[Depends(analyze_rate_limit)])
 async def analyze(
     video: UploadFile = File(...),
     sampleEvery: int = Form(2),
@@ -117,7 +189,7 @@ async def analyze(
             os.remove(tmp_path)
 
 
-@app.post("/api/analyze/email")
+@app.post("/api/analyze/email", dependencies=[Depends(analyze_rate_limit)])
 def analyze_email(req: EmailRequest) -> dict:
     """Email an already-computed report to the given address."""
     try:
@@ -144,7 +216,8 @@ def current_user(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> User
     return UserOut(name=row["name"], email=row["email"])
 
 
-@app.post("/api/auth/signup", response_model=AuthResponse, status_code=201)
+@app.post("/api/auth/signup", response_model=AuthResponse, status_code=201,
+          dependencies=[Depends(auth_rate_limit)])
 def signup(req: SignupRequest) -> AuthResponse:
     try:
         user = auth.create_user(req.name, req.email, req.password)
@@ -154,7 +227,8 @@ def signup(req: SignupRequest) -> AuthResponse:
     return AuthResponse(token=token, user=UserOut(**user))
 
 
-@app.post("/api/auth/login", response_model=AuthResponse)
+@app.post("/api/auth/login", response_model=AuthResponse,
+          dependencies=[Depends(auth_rate_limit)])
 def login(req: LoginRequest) -> AuthResponse:
     user = auth.authenticate(req.email, req.password)
     if not user:
@@ -168,7 +242,7 @@ def me(user: UserOut = Depends(current_user)) -> UserOut:
     return user
 
 
-@app.post("/api/auth/forgot-password")
+@app.post("/api/auth/forgot-password", dependencies=[Depends(auth_rate_limit)])
 def forgot_password(req: ForgotPasswordRequest, request: Request) -> dict:
     """Email a reset link if the account exists. Always returns 200 so the
     endpoint can't be used to probe which emails are registered."""
@@ -186,7 +260,8 @@ def forgot_password(req: ForgotPasswordRequest, request: Request) -> dict:
     return {"status": "ok", "message": "If that email is registered, a reset link is on its way."}
 
 
-@app.post("/api/auth/reset-password", response_model=AuthResponse)
+@app.post("/api/auth/reset-password", response_model=AuthResponse,
+          dependencies=[Depends(auth_rate_limit)])
 def reset_password(req: ResetPasswordRequest) -> AuthResponse:
     email = auth.consume_reset_token(req.token)
     if not email:

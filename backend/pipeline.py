@@ -135,6 +135,25 @@ def to_analysis_report(coaching: Dict) -> Dict:
 # Set SWIMETRICS_ALLOW_DEMO=0 to disable and force a hard error instead.
 ALLOW_DEMO = os.getenv("SWIMETRICS_ALLOW_DEMO", "1").strip().lower() not in ("0", "false", "no")
 
+# Optional grounded LLM coaching note. Off unless SWIMAI_LLM_COACH is set AND an
+# Anthropic key is configured; even then, only a note that passes the grounding
+# check is attached — an ungrounded note is dropped, never shown.
+LLM_COACH_ON = os.getenv("SWIMAI_LLM_COACH", "").strip().lower() in ("1", "true", "yes")
+
+
+def _attach_llm_coaching(coaching: Dict, report: Dict) -> None:
+    if not LLM_COACH_ON:
+        return
+    try:
+        from coaching.llm_coach import build_llm_coaching
+        out = build_llm_coaching(coaching)
+    except Exception:
+        return  # never let the optional narration break a real analysis
+    if out.get("available") and out.get("grounding", {}).get("grounded"):
+        report["llmCoaching"] = {
+            "text": out["text"], "grounded": True, "model": out.get("model"),
+        }
+
 # Representative side-on monofin measurements — fed through the *real* coaching
 # pipeline so the demo report is generated exactly like a live one.
 _DEMO_METRICS: Dict = {
@@ -182,6 +201,7 @@ def _demo_report(meta: Dict) -> Dict:
     coaching = build_finswim_coaching(_DEMO_METRICS)
     coaching["_angles"] = _DEMO_METRICS["angles"]
     report = to_analysis_report(coaching)
+    _attach_llm_coaching(coaching, report)
 
     detail = ""
     if meta.get("duration"):
@@ -237,4 +257,6 @@ def analyze_video_file(
         )
     # Stash the raw angle stats so to_analysis_report can name the visible side.
     coaching["_angles"] = measurements.get("angles", {})
-    return to_analysis_report(coaching)
+    report = to_analysis_report(coaching)
+    _attach_llm_coaching(coaching, report)
+    return report

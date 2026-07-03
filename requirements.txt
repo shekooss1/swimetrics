@@ -10,6 +10,11 @@ opencv-python>=4.8        # video metadata + auto-detect (use opencv-python-head
 # torch>=2.0               # backend for ultralytics
 # onnxruntime>=1.16        # RTMPose ONNX backend (CPU)  / onnxruntime-gpu for CUDA
 
+# --- Optional: grounded LLM coaching (coaching/llm_coach.py) ---
+# anthropic>=0.40          # Claude narration of the measured scores; enable with
+#                          # SWIMAI_LLM_COACH=1 + ANTHROPIC_API_KEY. Guardrailed so
+#                          # the note can only cite numbers the pipeline measured.
+
 # --- Web API backend (backend/) — FastAPI service for the Swimettrics frontend ---
 fastapi>=0.110
 uvicorn[standard]>=0.29

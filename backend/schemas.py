@@ -36,6 +36,15 @@ class DrillItem(BaseModel):
     prescription: str
 
 
+class LlmCoaching(BaseModel):
+    """Optional natural-language coaching note from Claude, grounded in the
+    measured numbers. Only present when LLM coaching is enabled AND the note
+    passed the grounding check (see coaching/llm_coach.py)."""
+    text: str
+    grounded: bool = True
+    model: Optional[str] = None
+
+
 class AnalysisReport(BaseModel):
     title: str
     overallScore: Optional[int] = None
@@ -48,6 +57,7 @@ class AnalysisReport(BaseModel):
     symmetry: List[SymmetryNote] = Field(default_factory=list)
     drills: List[DrillItem] = Field(default_factory=list)
     confidenceNote: Optional[str] = None
+    llmCoaching: Optional[LlmCoaching] = None
 
 
 class EmailRequest(BaseModel):
