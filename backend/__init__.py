@@ -1,0 +1,1 @@
+"""Swimettrics FastAPI backend package."""

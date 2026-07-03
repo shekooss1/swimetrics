@@ -21,6 +21,62 @@ py -m app.server --open              # open the coach GUI at http://127.0.0.1:80
 
 The GUI needs **no extra web framework** — it runs on Python's standard library.
 
+---
+
+## Swimettrics web app (`backend/` + `swimettrics/`)
+
+A **FastAPI** backend + **React** frontend. The backend handles user auth,
+serves the built frontend, and runs uploaded videos through the finswim pose
+pipeline (`analyze_finswim.py` → `coaching/finswim_coach.py`), returning the
+technique report as JSON.
+
+### Run the whole app from ONE command
+
+```bash
+pip install -r requirements.txt        # fastapi, uvicorn, python-multipart, python-dotenv (auth uses only the stdlib)
+python run.py                          # builds the frontend if needed, then serves UI + API
+```
+
+Then open **http://localhost:8000** — one process serves both the UI and the API
+(no second terminal, no CORS). Useful flags: `--rebuild` (force a fresh frontend
+build), `--port 9000`, `--no-build`, `--reload` (dev auto-reload).
+
+For real (non-demo) video scoring, also `pip install ultralytics` (pulls torch)
+and point `FINSWIM_WEIGHTS` at your trained `best.pt`. Without it, `/api/analyze`
+returns a clearly-labelled **demo report** so the flow still works end-to-end.
+
+### Optional: separate dev servers (hot reload)
+
+```bash
+python run.py --reload                  # backend on :8000
+cd swimettrics && npm run dev           # frontend on :5173 (proxies /api → :8000)
+```
+
+### Email (Gmail SMTP)
+
+`cp backend/.env.example backend/.env`, then set `SMTP_USER` / `SMTP_PASSWORD`
+(a Gmail **16-char app password**). Powers both the "email me this report"
+button and password-reset links.
+
+### Endpoints
+
+| Method | Path                         | Body                              | Returns                          |
+|--------|------------------------------|-----------------------------------|----------------------------------|
+| GET    | `/api/health`                | —                                 | `{status, emailConfigured, weightsAvailable, demoMode}` |
+| POST   | `/api/analyze`               | `multipart/form-data` (`video`)   | structured `AnalysisReport`      |
+| POST   | `/api/analyze/email`         | JSON `{ email, report }`          | `{status:"sent"}`                |
+| POST   | `/api/auth/signup`           | JSON `{ name, email, password }`  | `{token, user}`                  |
+| POST   | `/api/auth/login`            | JSON `{ email, password }`        | `{token, user}`                  |
+| GET    | `/api/auth/me`               | `Authorization: Bearer <token>`   | `{name, email}`                  |
+| POST   | `/api/auth/forgot-password`  | JSON `{ email }`                  | `{status:"ok"}` (+ reset email)  |
+| POST   | `/api/auth/reset-password`   | JSON `{ token, password }`        | `{token, user}`                  |
+
+**Auth:** users are stored in SQLite (`backend/data/swimettrics.db`), passwords
+are PBKDF2-hashed, and sessions are HMAC-signed tokens — all standard-library,
+no extra dependencies. Passwords require ≥8 chars with a letter and a number,
+enforced on both client and server. Login fails for unregistered users, and the
+`/dashboard` and `/video-analysis` pages are gated behind a valid session.
+
 ### Using the GUI (for coaches)
 
 1. **Load sample** to see a fully worked race (McEvoy 50 m free), or fill in the

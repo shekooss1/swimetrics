@@ -9,3 +9,11 @@ opencv-python>=4.8        # video metadata + auto-detect (use opencv-python-head
 # ultralytics>=8.0         # YOLOv8 detector + pose
 # torch>=2.0               # backend for ultralytics
 # onnxruntime>=1.16        # RTMPose ONNX backend (CPU)  / onnxruntime-gpu for CUDA
+
+# --- Web API backend (backend/) — FastAPI service for the Swimettrics frontend ---
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9   # multipart/form-data video uploads
+python-dotenv>=1.0        # loads backend/.env (SMTP creds, weights path)
+# Analysing a real video also needs the ML stack above (ultralytics + torch)
+# plus your trained best.pt weights (point FINSWIM_WEIGHTS at it).

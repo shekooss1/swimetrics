@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Space Grotesk", "Inter", sans-serif;
+  --font-body: "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  --color-ink: #0B1B2B;
+  --color-ink-soft: #47586B;
+  --color-mist: #8598AC;
+
+  --color-pool-50: #F3F8FC;
+  --color-pool-100: #E7F1F9;
+  --color-pool-200: #CFE4F3;
+
+  --color-blue-500: #2E6FE0;
+  --color-blue-600: #2457B8;
+  --color-blue-700: #1C4491;
+
+  --color-cyan-400: #21C9E0;
+  --color-cyan-500: #0FB3CC;
+  --color-cyan-600: #0C93A8;
+
+  --color-surface: #FFFFFF;
+  --color-surface-alt: #F5F8FB;
+  --color-line: #E4EBF2;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-body);
+  color: var(--color-ink);
+  background-color: var(--color-surface);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature lane-line wave motif */
+.lane-wave {
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--color-line) 0px,
+    var(--color-line) 14px,
+    transparent 14px,
+    transparent 26px
+  );
+  height: 2px;
+}
+
+::selection {
+  background: var(--color-cyan-400);
+  color: white;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-pool-200); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-cyan-400); }
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up {
+  animation: fade-up 0.5s ease-out both;
+}
+
+@keyframes ripple {
+  0% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -48; }
+}
+.animate-ripple {
+  animation: ripple 2.4s linear infinite;
+}

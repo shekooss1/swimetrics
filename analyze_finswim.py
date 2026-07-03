@@ -175,6 +175,145 @@ def count_kicks(fin_y, scale):
     return kicks, amp
 
 
+def analyze_finswim_video(
+    video_path: str,
+    weights: str = "best.pt",
+    device=None,
+    sample_every: int = 2,
+    conf: float = 0.25,
+    max_frames=None,
+    smooth: bool = True,
+    smooth_alpha: float = 0.45,
+):
+    """Headless inference — run the trained pose model over a video and return
+    the same `measurements` dict that main() feeds to build_finswim_coaching(),
+    without drawing or writing any output files.
+
+    This is the reusable entry point for the FastAPI backend. It mirrors the
+    measurement extraction in main() (angles, body pitch, kick count/amplitude,
+    detection rate) but skips all rendering, so no GUI/OpenCV-writer is needed.
+
+    Raises FileNotFoundError if the weights or video are missing, and
+    RuntimeError if the ML dependencies (ultralytics/torch/opencv) are absent.
+    """
+    try:
+        import cv2
+        import numpy as np
+        from ultralytics import YOLO
+    except Exception as e:                                   # pragma: no cover
+        raise RuntimeError(
+            f"ML dependencies unavailable ({e}). Install with: pip install ultralytics"
+        ) from e
+
+    if not os.path.exists(weights):
+        raise FileNotFoundError(f"weights not found: {weights}")
+    if not os.path.exists(video_path):
+        raise FileNotFoundError(f"video not found: {video_path}")
+
+    model = YOLO(weights)
+    cap = cv2.VideoCapture(video_path)
+    if not cap.isOpened():
+        raise FileNotFoundError(f"cannot open video: {video_path}")
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    H = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    diag = (W * W + H * H) ** 0.5
+    step = max(1, sample_every)
+
+    smoother = KPSmoother(len(NAMES), alpha=smooth_alpha) if smooth else None
+    idx = processed = detected = 0
+    fin_y = []
+    scales = []
+    agg = {lab: [] for lab, *_ in ANGLES}
+    pitches = []
+
+    while True:
+        ok, frame = cap.read()
+        if not ok or (max_frames and idx >= max_frames):
+            break
+        if idx % step == 0:
+            processed += 1
+            r = model.predict(frame, conf=conf, device=device, verbose=False)[0]
+            if r.keypoints is not None and len(r.keypoints) > 0:
+                bi = 0
+                if r.boxes is not None and len(r.boxes) > 0:
+                    bi = int(np.argmax(r.boxes.conf.cpu().numpy()))
+                kp = r.keypoints.xy.cpu().numpy()[bi]                 # (17,2)
+                kc = (r.keypoints.conf.cpu().numpy()[bi]
+                      if r.keypoints.conf is not None else np.ones(len(kp)))
+                if smoother is not None:
+                    kp, kc = smoother.update(kp, kc, diag)
+                detected += 1
+
+                # joint angles (confidence-gated)
+                for lab, ia, ib, ic in ANGLES:
+                    mn = min(kc[ia], kc[ib], kc[ic])
+                    if mn >= THR:
+                        ang = angle(kp[ia], kp[ib], kp[ic])
+                        if ang is not None:
+                            agg[lab].append((ang, float(mn)))
+
+                # body pitch: chest -> hip midpoint vs horizontal
+                if kc[N["chest"]] >= THR and kc[N["l_hip"]] >= THR and kc[N["r_hip"]] >= THR:
+                    hipm = (kp[N["l_hip"]] + kp[N["r_hip"]]) / 2
+                    d = hipm - kp[N["chest"]]
+                    pitches.append(round(math.degrees(math.atan2(d[1], abs(d[0]) + 1e-6)), 1))
+
+                # body scale (shoulder-mid -> hip-mid) for amplitude normalisation
+                sc = None
+                if kc[1] >= THR and kc[2] >= THR and kc[7] >= THR and kc[8] >= THR:
+                    sm = (kp[1] + kp[2]) / 2
+                    hm = (kp[7] + kp[8]) / 2
+                    sc = float(((sm - hm) ** 2).sum()) ** 0.5
+                elif kc[N["chest"]] >= THR and kc[7] >= THR and kc[8] >= THR:
+                    hm = (kp[7] + kp[8]) / 2
+                    sc = float(((kp[N["chest"]] - hm) ** 2).sum()) ** 0.5
+                scales.append(sc)
+
+                # fin vertical position for kick/amplitude (fallback: ankle mid)
+                if kc[N["center_fin"]] >= THR:
+                    fin_y.append(float(kp[N["center_fin"]][1]))
+                elif kc[11] >= THR and kc[12] >= THR:
+                    fin_y.append(float((kp[11][1] + kp[12][1]) / 2))
+                else:
+                    fin_y.append(None)
+        idx += 1
+    cap.release()
+
+    dur = idx / fps if fps else 0
+    rate = 100.0 * detected / processed if processed else 0
+    sc_vals = [s for s in scales if s]
+    scale_med = float(np.median(sc_vals)) if sc_vals else None
+    kicks_pp, amp_px = count_kicks(fin_y, scale_med)
+    fin_amp_torso = (amp_px / scale_med) if (amp_px and scale_med) else None
+
+    def stats(vc):
+        aa = np.array([v for v, _ in vc], dtype=float)
+        cc = np.array([c for _, c in vc], dtype=float)
+        return {"mean": float(aa.mean()), "std": float(aa.std()),
+                "p10": float(np.percentile(aa, 10)), "p90": float(np.percentile(aa, 90)),
+                "n": int(aa.size), "conf": float(cc.mean())}
+
+    angles_stats = {lab: stats(v) for lab, v in agg.items() if v}
+    if pitches:
+        pj = np.array(pitches, dtype=float)
+        body_pitch = {"mean": float(pj.mean()), "absmean": float(np.abs(pj).mean()),
+                      "std": float(pj.std()), "n": int(pj.size)}
+    else:
+        body_pitch = {}
+
+    return {
+        "detection_rate_pct": round(rate, 1),
+        "frames_processed": processed,
+        "frames_with_swimmer": detected,
+        "kick_count": kicks_pp,
+        "kick_rate_per_min": round(kicks_pp / dur * 60, 1) if dur else None,
+        "body_pitch": body_pitch,
+        "fin_amplitude_torsolen": round(fin_amp_torso, 3) if fin_amp_torso else None,
+        "angles": angles_stats,
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("video")

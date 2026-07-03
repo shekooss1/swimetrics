@@ -1,0 +1,3 @@
+# Local secrets and per-install auth state — never commit these.
+.env
+data/
