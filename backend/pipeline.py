@@ -135,6 +135,22 @@ def to_analysis_report(coaching: Dict) -> Dict:
 # Set SWIMETRICS_ALLOW_DEMO=0 to disable and force a hard error instead.
 ALLOW_DEMO = os.getenv("SWIMETRICS_ALLOW_DEMO", "1").strip().lower() not in ("0", "false", "no")
 
+# Plain-language coaching note, assembled locally from the measured numbers
+# (no external API). On by default; set SWIMAI_COACH_NOTE=0 to omit it.
+COACH_NOTE_ON = os.getenv("SWIMAI_COACH_NOTE", "1").strip().lower() not in ("0", "false", "no")
+
+
+def _attach_coaching_note(coaching: Dict, report: Dict) -> None:
+    if not COACH_NOTE_ON:
+        return
+    try:
+        from coaching.narrate import build_narrative
+        note = build_narrative(coaching)
+    except Exception:
+        return  # never let the note break a real analysis
+    if note.get("text"):
+        report["coachingNote"] = {"text": note["text"], "source": note.get("source", "local-template")}
+
 # Representative side-on monofin measurements — fed through the *real* coaching
 # pipeline so the demo report is generated exactly like a live one.
 _DEMO_METRICS: Dict = {
@@ -182,6 +198,13 @@ def _demo_report(meta: Dict) -> Dict:
     coaching = build_finswim_coaching(_DEMO_METRICS)
     coaching["_angles"] = _DEMO_METRICS["angles"]
     report = to_analysis_report(coaching)
+    _attach_coaching_note(coaching, report)
+    # Illustrative skeleton so the pose overlay is visible without a trained model.
+    try:
+        from backend.pose_demo import demo_pose
+        report["pose"] = demo_pose(meta)
+    except Exception:
+        pass
 
     detail = ""
     if meta.get("duration"):
@@ -237,4 +260,6 @@ def analyze_video_file(
         )
     # Stash the raw angle stats so to_analysis_report can name the visible side.
     coaching["_angles"] = measurements.get("angles", {})
-    return to_analysis_report(coaching)
+    report = to_analysis_report(coaching)
+    _attach_coaching_note(coaching, report)
+    return report

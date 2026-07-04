@@ -36,6 +36,32 @@ class DrillItem(BaseModel):
     prescription: str
 
 
+class CoachingNote(BaseModel):
+    """Plain-language coaching note assembled locally from the measured numbers
+    (see coaching/narrate.py). No external API — deterministic and grounded."""
+    text: str
+    source: str = "local-template"
+
+
+class PoseFrame(BaseModel):
+    """One frame of the skeleton: t seconds into the clip + a point per keypoint,
+    each [x, y, visibility] with x/y normalised to 0..1 of the video frame."""
+    t: float
+    points: List[List[float]]
+
+
+class PoseOverlay(BaseModel):
+    """Per-frame keypoints for drawing a skeleton over the video. `demo=True`
+    means these are illustrative synthetic points, not tracked from the footage."""
+    fps: float
+    width: int
+    height: int
+    keypointNames: List[str] = Field(default_factory=list)
+    skeleton: List[List[int]] = Field(default_factory=list)
+    frames: List[PoseFrame] = Field(default_factory=list)
+    demo: bool = False
+
+
 class AnalysisReport(BaseModel):
     title: str
     overallScore: Optional[int] = None
@@ -48,6 +74,8 @@ class AnalysisReport(BaseModel):
     symmetry: List[SymmetryNote] = Field(default_factory=list)
     drills: List[DrillItem] = Field(default_factory=list)
     confidenceNote: Optional[str] = None
+    coachingNote: Optional[CoachingNote] = None
+    pose: Optional[PoseOverlay] = None
 
 
 class EmailRequest(BaseModel):

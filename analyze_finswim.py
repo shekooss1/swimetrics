@@ -489,6 +489,17 @@ def main() -> int:
             print("  (coaching step skipped:", e, ")")
             report = None
 
+    # ---- plain-language coaching note (local, no external API) ----
+    if report is not None:
+        try:
+            from coaching.narrate import build_narrative
+            note = build_narrative(report)
+            with open(os.path.join(a.out, "coaching_note.txt"), "w", encoding="utf-8") as fh:
+                fh.write(note["text"] + "\n")
+            report["coaching_note"] = note["text"]
+        except Exception as e:
+            print("  (coaching note step skipped:", e, ")")
+
     # burn a coaching card onto the end of the video + save it as an image
     if report is not None and card_lines is not None:
         card = render_card(np.zeros((H, W, 3), np.uint8), report, cv2)
@@ -513,6 +524,9 @@ def main() -> int:
             print(" Drills:")
             for dr in report["drills"]:
                 print(f"   - {dr['name']} ({dr['for']}) - {dr['reps']}")
+        if report.get("coaching_note"):
+            print("\n --- Coaching note ---")
+            print(" " + report["coaching_note"].replace("\n", "\n "))
         print(f" Full report: {os.path.join(a.out, 'coaching_report.md')}")
     print(f"\nOpen {a.out}/annotated.mp4  (skeleton + angles + coaching card).")
     if rate < 40:
