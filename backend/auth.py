@@ -16,6 +16,7 @@ restarts.
 from __future__ import annotations
 
 import base64
+import datetime as _dt
 import hashlib
 import hmac
 import json
@@ -65,6 +66,28 @@ def _connect() -> sqlite3.Connection:
     return conn
 
 
+# Editable per-user profile columns (everything beyond auth essentials).
+PROFILE_FIELDS = ("age", "stroke_specialty", "club", "location", "profile_image")
+
+# All columns that init_db guarantees exist (with SQL type) — used both to
+# create the table and to migrate older databases that predate a column.
+_USER_COLUMNS = {
+    "role": "TEXT NOT NULL DEFAULT 'swimmer'",
+    "age": "INTEGER",
+    "stroke_specialty": "TEXT",
+    "club": "TEXT",
+    "location": "TEXT",
+    "profile_image": "TEXT",
+    # Set at sign-up: the swimmer's uploaded video.
+    "video_path": "TEXT",
+    # 'pending' until an admin runs the analyzer, then 'analyzed'.
+    "analysis_status": "TEXT NOT NULL DEFAULT 'pending'",
+    # Analyzer output, saved per user (JSON strings; NULL until analyzed).
+    "report_json": "TEXT",   # AnalysisReport
+    "track_json": "TEXT",    # body-point overlay (per-frame keypoints)
+}
+
+
 def init_db() -> None:
     with _connect() as conn:
         conn.execute(
@@ -84,9 +107,41 @@ def init_db() -> None:
                 used INTEGER NOT NULL DEFAULT 0
             )"""
         )
+        # Migrate: add any user columns missing from an existing database.
+        existing = {r["name"] for r in conn.execute("PRAGMA table_info(users)")}
+        for col, decl in _USER_COLUMNS.items():
+            if col not in existing:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {col} {decl}")
 
 
 init_db()
+
+
+def _normalize_role(role: Optional[str]) -> str:
+    """Two roles: 'admin' or 'swimmer'. Legacy 'user' rows read as 'swimmer'."""
+    return "admin" if role == "admin" else "swimmer"
+
+
+def row_to_user(row: sqlite3.Row) -> dict:
+    """Serialise a user row into the dict shape the API returns (no secrets,
+    no heavy JSON blobs — see get_analysis() for report/track)."""
+    keys = row.keys()
+    created = row["created_at"] if "created_at" in keys else 0.0
+    signup_iso = _dt.datetime.utcfromtimestamp(created).isoformat() + "Z" if created else None
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "email": row["email"],
+        "role": _normalize_role(row["role"] if "role" in keys else None),
+        "age": row["age"],
+        "strokeSpecialty": row["stroke_specialty"],
+        "club": row["club"],
+        "location": row["location"],
+        "profileImage": row["profile_image"],
+        "signupDate": signup_iso,
+        "analysisStatus": (row["analysis_status"] if "analysis_status" in keys else "pending") or "pending",
+        "hasVideo": bool("video_path" in keys and row["video_path"]),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -151,17 +206,92 @@ class EmailTakenError(Exception):
     """Raised when signing up with an email that already exists."""
 
 
-def create_user(name: str, email: str, password: str) -> dict:
+def create_user(
+    name: str,
+    email: str,
+    password: str,
+    role: Optional[str] = None,
+    video_path: Optional[str] = None,
+) -> dict:
     email = email.strip().lower()
     with _connect() as conn:
         existing = conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone()
         if existing:
             raise EmailTakenError(email)
+        role = _normalize_role(role)
         conn.execute(
-            "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-            (name.strip(), email, hash_password(password), time.time()),
+            "INSERT INTO users (name, email, password_hash, created_at, role, video_path, analysis_status) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'pending')",
+            (name.strip(), email, hash_password(password), time.time(), role, video_path),
         )
-    return {"name": name.strip(), "email": email}
+    return get_profile(email)
+
+
+def list_users() -> list:
+    with _connect() as conn:
+        rows = conn.execute("SELECT * FROM users ORDER BY id").fetchall()
+    return [row_to_user(r) for r in rows]
+
+
+def get_user_by_id(user_id: int) -> Optional[sqlite3.Row]:
+    with _connect() as conn:
+        return conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+
+
+def set_role(email: str, role: str) -> Optional[dict]:
+    if role not in ("swimmer", "admin"):
+        raise ValueError(f"invalid role: {role!r}")
+    with _connect() as conn:
+        cur = conn.execute(
+            "UPDATE users SET role = ? WHERE email = ?", (role, email.strip().lower())
+        )
+        if cur.rowcount == 0:
+            return None
+    return get_profile(email)
+
+
+def set_video(email: str, video_path: str) -> None:
+    """Attach a (new) video to a user. A new video invalidates any prior
+    analysis, so status resets to 'pending' and saved results are cleared."""
+    with _connect() as conn:
+        conn.execute(
+            "UPDATE users SET video_path = ?, analysis_status = 'pending', "
+            "report_json = NULL, track_json = NULL WHERE email = ?",
+            (video_path, email.strip().lower()),
+        )
+
+
+def get_video_path(email: str) -> Optional[str]:
+    row = get_user_by_email(email)
+    return row["video_path"] if row and "video_path" in row.keys() else None
+
+
+def save_analysis(email: str, report: Optional[dict], track: Optional[dict]) -> None:
+    """Attach analyzer output to a user and mark them analyzed."""
+    with _connect() as conn:
+        conn.execute(
+            "UPDATE users SET report_json = ?, track_json = ?, analysis_status = 'analyzed' "
+            "WHERE email = ?",
+            (
+                json.dumps(report) if report is not None else None,
+                json.dumps(track) if track is not None else None,
+                email.strip().lower(),
+            ),
+        )
+
+
+def get_analysis(email: str) -> dict:
+    """Return {report, track} for a user (parsed JSON, or None each)."""
+    row = get_user_by_email(email)
+    if not row:
+        return {"report": None, "track": None}
+    keys = row.keys()
+    rep = row["report_json"] if "report_json" in keys else None
+    trk = row["track_json"] if "track_json" in keys else None
+    return {
+        "report": json.loads(rep) if rep else None,
+        "track": json.loads(trk) if trk else None,
+    }
 
 
 def get_user_by_email(email: str) -> Optional[sqlite3.Row]:
@@ -184,6 +314,41 @@ def update_password(email: str, new_password: str) -> None:
             "UPDATE users SET password_hash = ? WHERE email = ?",
             (hash_password(new_password), email.strip().lower()),
         )
+
+
+def get_profile(email: str) -> Optional[dict]:
+    row = get_user_by_email(email)
+    return row_to_user(row) if row else None
+
+
+# Map API (camelCase) profile keys to their DB columns.
+_PROFILE_COLUMN = {
+    "name": "name",
+    "age": "age",
+    "strokeSpecialty": "stroke_specialty",
+    "club": "club",
+    "location": "location",
+    "profileImage": "profile_image",
+}
+
+
+def update_profile(email: str, fields: dict) -> Optional[dict]:
+    """Update the given profile fields for a user (only known keys, non-None).
+    Returns the updated user dict, or None if the user doesn't exist."""
+    sets, values = [], []
+    for key, col in _PROFILE_COLUMN.items():
+        if key in fields and fields[key] is not None:
+            sets.append(f"{col} = ?")
+            values.append(fields[key])
+    if sets:
+        values.append(email.strip().lower())
+        with _connect() as conn:
+            cur = conn.execute(
+                f"UPDATE users SET {', '.join(sets)} WHERE email = ?", values
+            )
+            if cur.rowcount == 0:
+                return None
+    return get_profile(email)
 
 
 # ---------------------------------------------------------------------------

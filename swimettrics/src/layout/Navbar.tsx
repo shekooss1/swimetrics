@@ -5,11 +5,19 @@ import Logo from "../components/Logo";
 import Button from "../components/Button";
 import { useAuth } from "../auth/AuthContext";
 
-const navItems = [
-  { label: "Dashboard", path: "/dashboard" },
-  { label: "Video Analysis", path: "/video-analysis" },
+const publicNav = [
   { label: "Programs", path: "/programs" },
   { label: "About Us", path: "/about" },
+];
+const swimmerNav = [
+  { label: "Dashboard", path: "/dashboard" },
+  ...publicNav,
+];
+// Admins get the admin dashboard + the standalone analyzer (never swimmer-side).
+const adminNav = [
+  { label: "Admin", path: "/admin" },
+  { label: "Video Analysis", path: "/video-analysis" },
+  ...publicNav,
 ];
 
 export default function Navbar() {
@@ -17,6 +25,8 @@ export default function Navbar() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const isAuthenticated = user !== null;
+
+  const navItems = !user ? publicNav : user.role === "admin" ? adminNav : swimmerNav;
 
   const handleLogout = () => {
     logout();

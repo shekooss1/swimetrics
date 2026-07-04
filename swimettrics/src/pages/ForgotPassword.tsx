@@ -7,12 +7,19 @@ import Button from "../components/Button";
 import { apiFetch, ApiError } from "../lib/api";
 import { validateEmail } from "../lib/validation";
 
+interface ForgotResponse {
+  status: string;
+  message: string;
+  devResetUrl?: string;
+}
+
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [devResetUrl, setDevResetUrl] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -26,10 +33,13 @@ export default function ForgotPassword() {
 
     setLoading(true);
     try {
-      await apiFetch("/auth/forgot-password", {
+      const res = await apiFetch<ForgotResponse>("/auth/forgot-password", {
         method: "POST",
         body: JSON.stringify({ email }),
       });
+      // When the server has no email configured it returns the link directly
+      // so the reset flow is still usable locally.
+      setDevResetUrl(res.devResetUrl ?? null);
       setSent(true);
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
@@ -60,6 +70,19 @@ export default function ForgotPassword() {
             If <span className="font-medium text-[var(--color-ink)]">{email}</span> is registered,
             a password-reset link is on its way. The link is valid for 1 hour.
           </p>
+          {devResetUrl && (
+            <div className="mt-4 text-left rounded-xl border border-[var(--color-pool-200)] bg-[var(--color-pool-50)] p-3">
+              <p className="text-xs text-[var(--color-ink-soft)] mb-2">
+                Email isn't configured on this server, so here's your reset link:
+              </p>
+              <Link
+                to={devResetUrl.replace(/^https?:\/\/[^/]+/, "")}
+                className="text-sm font-medium text-[var(--color-blue-600)] hover:underline break-all"
+              >
+                Reset your password →
+              </Link>
+            </div>
+          )}
         </div>
       ) : (
         <form onSubmit={handleSubmit} noValidate>

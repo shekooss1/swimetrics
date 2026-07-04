@@ -15,6 +15,7 @@ import {
 import Card from "../components/Card";
 import Button from "../components/Button";
 import Skeleton from "../components/Skeleton";
+import TrackingOverlay from "../components/TrackingOverlay";
 import { demoAnalysisReport } from "../data/mockData";
 import type { AnalysisReport, AnalysisStatus, AnalysisDrill } from "../types";
 
@@ -238,14 +239,31 @@ export default function VideoAnalysis() {
             )}
           </div>
 
-          {/* Preview */}
-          <div className="rounded-xl overflow-hidden bg-black min-h-[220px] flex items-center justify-center">
-            {previewUrl ? (
-              <video src={previewUrl} controls className="w-full max-h-[360px] object-contain" />
+          {/* Preview + pose tracking overlay (body-part points) */}
+          <div className="min-h-[220px] flex items-center justify-center">
+            {file && previewUrl ? (
+              <div className="w-full">
+                <TrackingOverlay
+                  videoSrc={previewUrl}
+                  onRun={async () => {
+                    if (!file) return null;
+                    const form = new FormData();
+                    form.append("video", file);
+                    const res = await fetch(`${API_BASE}/api/track`, { method: "POST", body: form });
+                    if (!res.ok) {
+                      const b = await res.json().catch(() => null);
+                      throw new Error(b?.detail ?? `Tracking failed (HTTP ${res.status}).`);
+                    }
+                    return res.json();
+                  }}
+                />
+              </div>
             ) : (
-              <div className="text-center text-[var(--color-mist)] p-8">
-                <Waves className="w-8 h-8 mx-auto mb-2 opacity-60" />
-                <p className="text-sm">Your video preview will appear here</p>
+              <div className="w-full rounded-xl overflow-hidden bg-black min-h-[220px] flex items-center justify-center">
+                <div className="text-center text-[var(--color-mist)] p-8">
+                  <Waves className="w-8 h-8 mx-auto mb-2 opacity-60" />
+                  <p className="text-sm">Your video preview will appear here</p>
+                </div>
               </div>
             )}
           </div>
