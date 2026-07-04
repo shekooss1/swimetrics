@@ -15,6 +15,7 @@ import {
 import Card from "../components/Card";
 import Button from "../components/Button";
 import Skeleton from "../components/Skeleton";
+import PoseOverlay from "../components/PoseOverlay";
 import { demoAnalysisReport } from "../data/mockData";
 import type { AnalysisReport, AnalysisStatus, AnalysisDrill } from "../types";
 
@@ -86,6 +87,7 @@ export default function VideoAnalysis() {
   const [emailMessage, setEmailMessage] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   // Revoke the object URL when it changes or the component unmounts.
   useEffect(() => {
@@ -238,10 +240,34 @@ export default function VideoAnalysis() {
             )}
           </div>
 
-          {/* Preview */}
-          <div className="rounded-xl overflow-hidden bg-black min-h-[220px] flex items-center justify-center">
+          {/* Preview + pose overlay */}
+          <div className="rounded-xl overflow-hidden bg-black min-h-[220px] flex flex-col items-center justify-center">
             {previewUrl ? (
-              <video src={previewUrl} controls className="w-full max-h-[360px] object-contain" />
+              <>
+                <div className="relative w-full">
+                  <video
+                    ref={videoRef}
+                    src={previewUrl}
+                    controls
+                    className="block w-full max-h-[360px] object-contain"
+                  />
+                  {activeReport.pose && (
+                    <PoseOverlay videoRef={videoRef} pose={activeReport.pose} />
+                  )}
+                  {activeReport.pose && (
+                    <span className="absolute top-2 left-2 inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide px-2 py-1 rounded-md bg-black/60 text-cyan-300 border border-cyan-400/40">
+                      <ScanLine className="w-3 h-3" />
+                      {activeReport.pose.demo ? "Demo skeleton" : "Pose tracking"}
+                    </span>
+                  )}
+                </div>
+                {activeReport.pose?.demo && (
+                  <p className="w-full text-[11px] text-[var(--color-mist)] bg-black/40 px-3 py-1.5 text-center">
+                    Illustrative motion — not tracking your swimmer. Add a trained
+                    model (best.pt) for real keypoints.
+                  </p>
+                )}
+              </>
             ) : (
               <div className="text-center text-[var(--color-mist)] p-8">
                 <Waves className="w-8 h-8 mx-auto mb-2 opacity-60" />

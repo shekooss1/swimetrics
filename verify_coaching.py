@@ -17,10 +17,9 @@ Sections:
      scores (they must be None / "n/a").
   3. Race coach — only measured dimensions are assessed; the rest are declared
      "not assessed" rather than scored at 100.
-  4. LLM grounding guardrail — a note that cites an unmeasured number is caught
-     (deterministic, no network).
-  5. Live LLM coaching — one real Claude call, only if ANTHROPIC_API_KEY and the
-     anthropic SDK are present; otherwise SKIPPED (not failed).
+  4. Coaching note — the local, template-based narrator (coaching/narrate.py)
+     produces a paragraph that only cites measured numbers and names the real
+     top fix. Fully deterministic, no network / no API.
 
 Prints a PASS/FAIL summary and exits non-zero if anything fails.
 """
@@ -30,7 +29,7 @@ import sys
 
 from coaching.finswim_coach import build_finswim_coaching
 from coaching.race_coach import build_coaching
-from coaching.llm_coach import grounding_report, build_llm_coaching
+from coaching.narrate import build_narrative, _numbers_are_grounded
 from tests.fixtures import synthetic_50_monofin
 
 _TTY = sys.stdout.isatty()
@@ -189,38 +188,25 @@ def verify_race_coach():
                    "Add video pose analysis")
 
 
-def verify_grounding_guardrail():
-    header("4. LLM grounding guardrail (the trust check — no network)")
+def verify_coaching_note():
+    header("4. Local coaching note (deterministic, no API)")
     coaching = build_finswim_coaching(KNOWN_METRICS)
+    note = build_narrative(coaching)
+    text = note["text"]
 
-    honest = ("Your streamline scored 95 with the arm line at 168 degrees. "
-              "The kick sat at 52/100 with the knee dropping to 118 degrees, "
-              "and undulation was 91.")
-    g_ok = grounding_report(coaching, honest)
-    print(f"{DIM}  Honest note (every number is measured):{RST}")
-    check_true("honest note is grounded", g_ok["grounded"], str(g_ok))
-    check("no unsupported numbers", len(g_ok["unsupported_numbers"]), 0)
+    print(f"{DIM}  Note content is grounded and on-point:{RST}")
+    check("source is the local template", note["source"], "local-template")
+    check_true("note is non-empty", bool(text))
+    check_true("every number in the note is measured", _numbers_are_grounded(coaching, text),
+               text)
+    check_contains("cites the overall score", text, "77/100")
+    check_contains("names the top-fix area (kick)", text, "kick")
+    check_contains("names the standout strength (streamline)", text, "streamline")
 
-    invented = "Your stroke rate hit 220 per minute and your split was 13.80 seconds."
-    g_bad = grounding_report(coaching, invented)
-    print(f"{DIM}  Invented note (fabricated numbers):{RST}")
-    check_true("invented note is flagged (not grounded)", g_bad["grounded"] is False)
-    check_true("220 is listed as unsupported", 220.0 in g_bad["unsupported_numbers"],
-               str(g_bad["unsupported_numbers"]))
-
-
-def verify_live_llm():
-    header("5. Live LLM coaching (optional — needs ANTHROPIC_API_KEY)")
-    coaching = build_finswim_coaching(KNOWN_METRICS)
-    out = build_llm_coaching(coaching)
-    if not out.get("available"):
-        skip("live Claude coaching", out.get("reason", "not configured"))
-        return
-    print(f"{DIM}  Real Claude call returned a note; checking it stayed grounded:{RST}")
-    check_true("note is non-empty", bool(out.get("text")))
-    check_true("Claude note is grounded in the numbers",
-               out["grounding"]["grounded"],
-               f"unsupported={out['grounding']['unsupported_numbers']}")
+    print(f"{DIM}  Unscorable clip -> honest fallback, no invented numbers:{RST}")
+    empty_note = build_narrative(build_finswim_coaching({}))
+    check_true("empty-clip note is non-empty", bool(empty_note["text"]))
+    check_contains("empty-clip note asks for a clearer clip", empty_note["text"], "keypoints")
 
 
 def main():
@@ -228,8 +214,7 @@ def main():
     verify_finswim_known()
     verify_conservative()
     verify_race_coach()
-    verify_grounding_guardrail()
-    verify_live_llm()
+    verify_coaching_note()
 
     print("\n" + "=" * 72)
     total = _passed + _failed

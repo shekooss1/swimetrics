@@ -88,6 +88,26 @@ export interface AnalysisDrill {
   prescription: string;
 }
 
+export interface CoachingNote {
+  text: string;
+  source: string;
+}
+
+export interface PoseFrame {
+  t: number;
+  points: number[][]; // each [x, y, visibility], x/y normalised 0..1
+}
+
+export interface PoseOverlay {
+  fps: number;
+  width: number;
+  height: number;
+  keypointNames: string[];
+  skeleton: number[][]; // [i, j] edges between keypoint indices
+  frames: PoseFrame[];
+  demo?: boolean;
+}
+
 export interface AnalysisReport {
   title: string;
   overallScore: number | null;
@@ -100,4 +120,6 @@ export interface AnalysisReport {
   symmetry: AnalysisSymmetryNote[];
   drills: AnalysisDrill[];
   confidenceNote?: string | null;
+  coachingNote?: CoachingNote | null;
+  pose?: PoseOverlay | null;
 }
