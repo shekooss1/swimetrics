@@ -128,6 +128,25 @@ class SignupRequest(BaseModel):
         return _validate_password(v)
 
 
+class SignupRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    email: str
+    password: str
+    # The client asks for a role + code; the SERVER decides the actual role.
+    role: str = "swimmer"
+    adminCode: str = ""
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return _validate_email(v)
+
+    @field_validator("password")
+    @classmethod
+    def _password(cls, v: str) -> str:
+        return _validate_password(v)
+
+
 class LoginRequest(BaseModel):
     email: str
     password: str
@@ -153,8 +172,39 @@ class ResetPasswordRequest(BaseModel):
 
 
 class UserOut(BaseModel):
+    id: Optional[int] = None
     name: str
     email: str
+    role: str = "swimmer"
+    age: Optional[int] = None
+    strokeSpecialty: Optional[str] = None
+    club: Optional[str] = None
+    location: Optional[str] = None
+    profileImage: Optional[str] = None
+    signupDate: Optional[str] = None
+    analysisStatus: str = "pending"
+    hasVideo: bool = False
+
+
+class UserDetail(UserOut):
+    """A user plus their saved analyzer output (report + body-point overlay)."""
+    report: Optional[dict] = None
+    track: Optional[dict] = None
+
+
+class ProfileUpdate(BaseModel):
+    """Fields a user (or an admin) may edit on a profile. All optional."""
+    name: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    age: Optional[int] = Field(default=None, ge=0, le=120)
+    strokeSpecialty: Optional[str] = Field(default=None, max_length=80)
+    club: Optional[str] = Field(default=None, max_length=120)
+    location: Optional[str] = Field(default=None, max_length=120)
+    profileImage: Optional[str] = Field(default=None, max_length=500)
+
+
+# Admins edit only profile fields (role is decided at sign-up by the access
+# code, never re-assigned through the edit form).
+AdminUserUpdate = ProfileUpdate
 
 
 class AuthResponse(BaseModel):

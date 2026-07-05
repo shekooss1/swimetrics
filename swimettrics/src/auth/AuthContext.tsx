@@ -1,9 +1,29 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { apiFetch, getToken, setToken } from "../lib/api";
 
+export type Role = "swimmer" | "admin";
+
 export interface User {
+  id?: number;
   name: string;
   email: string;
+  role: Role;
+  age?: number | null;
+  strokeSpecialty?: string | null;
+  club?: string | null;
+  location?: string | null;
+  profileImage?: string | null;
+  signupDate?: string | null;
+  analysisStatus?: "pending" | "analyzed";
+  hasVideo?: boolean;
+}
+
+export interface SignupData {
+  name: string;
+  email: string;
+  password: string;
+  role: Role;
+  adminCode: string;
 }
 
 interface AuthResponse {
@@ -14,11 +34,13 @@ interface AuthResponse {
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  signup: (name: string, email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
+  signup: (data: SignupData) => Promise<User>;
   logout: () => void;
   /** Adopt a token+user returned by e.g. the reset-password flow. */
   adoptSession: (res: AuthResponse) => void;
+  /** Replace the current user object (e.g. after a profile edit). */
+  setUser: (user: User) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -56,20 +78,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   }
 
-  async function login(email: string, password: string) {
+  async function login(email: string, password: string): Promise<User> {
     const res = await apiFetch<AuthResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
     adoptSession(res);
+    return res.user;
   }
 
-  async function signup(name: string, email: string, password: string) {
+  async function signup(data: SignupData): Promise<User> {
+    // Role + adminCode are sent but the SERVER decides the actual role (a wrong
+    // code silently yields a swimmer), so the returned user.role is authoritative.
+    // Swimmers upload their video later, after signing in.
     const res = await apiFetch<AuthResponse>("/auth/signup", {
       method: "POST",
-      body: JSON.stringify({ name, email, password }),
+      body: JSON.stringify(data),
     });
     adoptSession(res);
+    return res.user;
   }
 
   function logout() {
@@ -78,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, logout, adoptSession }}>
+    <AuthContext.Provider value={{ user, loading, login, signup, logout, adoptSession, setUser }}>
       {children}
     </AuthContext.Provider>
   );
