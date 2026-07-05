@@ -11,7 +11,7 @@ env/
 ENV/
 
 # Model weights / large binary artifacts
-*.pt
+
 *.onnx
 *.engine
 *.pth
