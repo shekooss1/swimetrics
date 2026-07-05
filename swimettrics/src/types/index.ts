@@ -86,6 +86,7 @@ export interface AnalysisDrill {
   category: string;
   description: string;
   prescription: string;
+  evidence?: string | null;
 }
 
 export interface CoachingNote {

@@ -34,6 +34,7 @@ class DrillItem(BaseModel):
     category: str
     description: str
     prescription: str
+    evidence: Optional[str] = None  # research-grounded rationale (the "why")
 
 
 class CoachingNote(BaseModel):

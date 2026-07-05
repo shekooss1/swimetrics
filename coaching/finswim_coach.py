@@ -223,7 +223,7 @@ def build_finswim_coaching(m: Dict) -> Dict:
             drills.append({"name": dr.name, "cue": dr.video_cue, "reps": dr.reps_or_duration,
                            "equipment": dr.equipment.value, "difficulty": dr.difficulty.value,
                            "category": dr.category.value, "targets": list(dr.targets),
-                           "for": dim})
+                           "evidence": dr.evidence, "for": dim})
 
     det = m.get("detection_rate_pct")
     cnote = ("First-pass read from your trained model, camera-facing side only. Treat the numbers "

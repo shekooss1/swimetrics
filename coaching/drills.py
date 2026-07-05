@@ -71,6 +71,34 @@ class Drill:
     difficulty: Difficulty
     video_cue: str                # 1-sentence visual checkpoint for the coach
     strokes: List[str] = field(default_factory=lambda: ["all"])
+    evidence: str = ""            # short, research-grounded rationale (the "why")
+
+
+# ---------------------------------------------------------------------------
+# Evidence base — representative peer-reviewed research the newer drills draw on.
+# These are honest starting points, not a substitute for the primary sources;
+# they anchor the mechanistic rationale in each drill's `evidence` line.
+# ---------------------------------------------------------------------------
+
+REFERENCES: List[str] = [
+    "Connaboy, Coleman & Sanders — Hydrodynamics of undulatory underwater "
+    "swimming: a review (J. Sports Sciences, 2009).",
+    "Arellano et al. — Underwater undulatory swimming: kinematics, vortex "
+    "propulsion and the amplitude×frequency trade-off (Univ. of Granada, "
+    "multiple studies 2002–2020).",
+    "Nicolas & Bideau — A kinematic and dynamic comparison of surface and "
+    "underwater monofin swimming (Human Movement Science, 2009).",
+    "Naemi, Easson & Sanders — Hydrokinematic index of gliding efficiency / "
+    "streamline glide-decay drag (2010).",
+    "Marinho, Barbosa et al. — CFD of the streamlined glide position and hand/"
+    "body drag (Journal of Applied Biomechanics, 2009–2011).",
+    "Vilas-Boas, Fernandes & Barbosa — Start and turn biomechanics; 15 m "
+    "underwater phase as a decisive race sub-phase.",
+    "Willems, Cornelis et al. / Yamakawa — ankle plantar-flexion range and "
+    "dolphin-kick propulsion in fin & flutter kicking.",
+    "Pyne & Sharma; di Prampero / critical-speed & pacing models — even-to-"
+    "negative pacing and race-pace distribution in pool events.",
+]
 
 
 # ---------------------------------------------------------------------------
@@ -100,7 +128,9 @@ DRILLS: List[Drill] = [
           "shoulder/hip rotation that breaks the line.",
           "6 x 15 m per side", Equipment.MONOFIN, Difficulty.INTERMEDIATE,
           "Top hip stacked over bottom hip; shoulders square through the kick.",
-          ["monofin", "free", "back"]),
+          ["monofin", "free", "back"],
+          "Side kicking exposes the rotation and asymmetry that a prone monofin "
+          "view hides, and preserves the streamlined line (UUS orientation studies)."),
     Drill("Torpedo Push Distance", Category.STREAMLINE, ["streamline", "turn"],
           "Maximal-tension streamline push-offs, marking and beating your glide "
           "distance to reward a tighter, lower-drag line.",
@@ -111,7 +141,9 @@ DRILLS: List[Drill] = [
           "build kick power and amplitude without forward escape.",
           "6 x 20 s", Equipment.MONOFIN, Difficulty.INTERMEDIATE,
           "Fin sweeps a large arc; hips drive the motion, knees stay soft.",
-          ["monofin"]),
+          ["monofin"],
+          "Vertical kicking isolates hip-driven amplitude and power without "
+          "forward escape, the propulsive core of undulatory swimming (Arellano)."),
     Drill("Streamline Monofin Kick", Category.KICK, ["kick", "streamline"],
           "Full-body dolphin kick with the monofin in tight streamline, focusing "
           "on continuous propulsion off both up- and down-beats.",
@@ -150,7 +182,9 @@ DRILLS: List[Drill] = [
           "the fin, teaching the wave to originate below the shoulders.",
           "6 x 15 m slow", Equipment.MONOFIN, Difficulty.INTERMEDIATE,
           "The wave is born at the hips; shoulders stay relatively quiet.",
-          ["monofin", "fly"]),
+          ["monofin", "fly"],
+          "A hip-initiated wave propagates more economically than a shoulder-led "
+          "one, reducing wasted amplitude/drag (undulatory economy research)."),
     Drill("Chest-Press Dolphin", Category.UNDULATION, ["undulation", "streamline"],
           "Press the chest and ride the rebound into a hip-driven undulation, "
           "linking the upper-body press to the lower-body wave.",
@@ -422,6 +456,157 @@ DRILLS: List[Drill] = [
           "10 x 15 m", Equipment.BI_FINS, Difficulty.INTERMEDIATE,
           "Fast, equal fins; propulsion from a loose, whippy ankle.",
           ["bifins", "free"]),
+
+    # =====================================================================
+    # MODERN / EVIDENCE-INFORMED SET
+    # Rationales draw on the peer-reviewed themes listed in REFERENCES above.
+    # =====================================================================
+
+    # ---- Underwater undulatory swimming (UUS): the fastest sub-phase ----
+    Drill("Amplitude-Frequency Ladder (UUS)", Category.UNDULATION,
+          ["undulation", "kick", "start"],
+          "Repeat 15 m underwater dolphin holding fixed kick amplitude while "
+          "stepping frequency up rung by rung, finding the personal "
+          "amplitude×frequency combination that produces the most speed.",
+          "6 x 15 m underwater, rising tempo", Equipment.MONOFIN, Difficulty.ADVANCED,
+          "Speed peaks at a specific amplitude×frequency pairing, not at max of "
+          "either alone.",
+          ["monofin", "fly", "free", "back"],
+          "Underwater speed is governed by an amplitude×frequency trade-off, not "
+          "either variable maximised in isolation (Arellano; Connaboy 2009)."),
+    Drill("Toe-Vortex Down-Kick Emphasis", Category.UNDULATION, ["undulation", "kick"],
+          "Underwater dolphin cueing an equal, whippy down-beat so the feet shed "
+          "a clean vortex, rather than a lazy up-beat-only kick.",
+          "8 x 12 m underwater", Equipment.MONOFIN, Difficulty.ADVANCED,
+          "Both beats accelerate the feet; a visible wake sheds off the toes.",
+          ["monofin", "fly"],
+          "Propulsion in UUS is linked to vortex shedding at the feet on a strong, "
+          "symmetric kick (Arellano; UUS vortex-propulsion studies)."),
+    Drill("15 m Breakout Speed Trap", Category.START, ["start", "undulation", "race"],
+          "Time the underwater phase to a fixed mark and hold underwater speed "
+          "just above race pace before the first breakout stroke.",
+          "8 x dive to 15 m timed", Equipment.NONE, Difficulty.ADVANCED,
+          "Surface only when underwater speed drops to swim speed — not before.",
+          ["all"],
+          "The 15 m underwater phase is one of the most decisive race sub-phases; "
+          "surfacing too early forfeits free speed (Vilas-Boas; start/turn reviews)."),
+    Drill("Prone-vs-Side UUS Contrast", Category.UNDULATION, ["undulation", "kick"],
+          "Alternate underwater dolphin flat on the front and on the side to feel "
+          "which body orientation preserves amplitude and reduces drag for you.",
+          "6 x 15 m (alt orientations)", Equipment.MONOFIN, Difficulty.INTERMEDIATE,
+          "The orientation you hold amplitude longest in is your fastest.",
+          ["monofin", "fly", "back"],
+          "Body orientation modulates undulatory drag and propulsion; individuals "
+          "differ (Connaboy 2009 review of UUS hydrodynamics)."),
+
+    # ---- Streamline / glide drag ----
+    Drill("Glide-Decay Distance Test", Category.STREAMLINE, ["streamline", "turn"],
+          "Push at a fixed effort and record the glide distance / time-to-stop as "
+          "a drag score; retest to reward a lower-drag streamline.",
+          "6 x push, log distance", Equipment.NONE, Difficulty.INTERMEDIATE,
+          "Same push, longer glide = less drag; track the trend week to week.",
+          ["all"],
+          "Glide-decay distance is a validated field proxy for passive drag / "
+          "gliding efficiency (Naemi & Sanders hydrokinematic index)."),
+    Drill("Head-Position Drag Sweep", Category.STREAMLINE, ["streamline"],
+          "Hold streamline glides cycling head slightly up / neutral / tucked to "
+          "find the head position that keeps the hips highest and glide longest.",
+          "6 x push per head cue", Equipment.NONE, Difficulty.BEGINNER,
+          "Neutral, hidden head keeps the body one flat, high line.",
+          ["all"],
+          "Small head/trunk angle changes measurably alter body drag in CFD of the "
+          "streamlined position (Marinho & Barbosa CFD studies)."),
+
+    # ---- Ankle mobility / kick propulsion ----
+    Drill("Plantar-Flexion Ankle Prep (Dry)", Category.KICK, ["kick"],
+          "Dryland kneeling ankle stretch + banded plantar-flexion to extend the "
+          "toe-point range that lets the foot/fin act as a propulsive surface.",
+          "3 x 45 s per ankle", Equipment.NONE, Difficulty.BEGINNER,
+          "Toes reach a long, straight line with the shin; no cramping.",
+          ["all"],
+          "Greater ankle plantar-flexion range is associated with more effective "
+          "dolphin/flutter kick propulsion (ankle-ROM kick studies)."),
+    Drill("Loose-Ankle Whip Kick", Category.KICK, ["kick"],
+          "Fast dolphin kicking with a deliberately relaxed foot so the fin snaps "
+          "at the end of each beat instead of a stiff, braced ankle.",
+          "8 x 20 m", Equipment.MONOFIN, Difficulty.INTERMEDIATE,
+          "The fin lags then snaps; the ankle stays loose, never rigid.",
+          ["monofin", "fly", "bifins"],
+          "A compliant ankle lets the fin behave as a flexible propulsor, raising "
+          "kick effectiveness (Nicolas & Bideau monofin dynamics)."),
+
+    # ---- Monofin-specific technique ----
+    Drill("Surface-vs-Submerged Monofin Contrast", Category.RACE,
+          ["race", "streamline", "undulation"],
+          "Alternate 25 m surface and 25 m fully submerged monofin at matched "
+          "effort to feel the extra wave drag at the surface and stay deeper.",
+          "6 x (25 surface + 25 under)", Equipment.MONOFIN, Difficulty.ADVANCED,
+          "Submerged laps feel faster for the same effort — stay off the surface.",
+          ["monofin"],
+          "Submerged monofin avoids surface wave drag and differs kinematically "
+          "from surface swimming (Nicolas & Bideau, 2009)."),
+    Drill("Hip-Amplitude Cap Drill", Category.UNDULATION, ["undulation", "kick"],
+          "Swim monofin keeping shoulder/chest motion small and driving amplitude "
+          "from the hips, capping over-large upper-body undulation that leaks energy.",
+          "6 x 25 m", Equipment.MONOFIN, Difficulty.ADVANCED,
+          "Hips are the amplitude engine; the chest barely moves.",
+          ["monofin", "fly"],
+          "Excessive undulation amplitude raises drag/energy cost; the hip-driven "
+          "wave is more economical (undulatory economy research)."),
+
+    # ---- Dryland / strength transfer ----
+    Drill("Med-Ball Streamline Throw (Dry)", Category.START, ["start", "streamline"],
+          "Explosive overhead med-ball throws in a streamline shape to build the "
+          "rate of force development that projects the dive off the block.",
+          "4 x 5 throws", Equipment.NONE, Difficulty.INTERMEDIATE,
+          "Full triple-extension into a locked overhead line; fast, not heavy.",
+          ["all"],
+          "Dryland power / rate-of-force-development transfers to start and push-off "
+          "performance (strength-transfer literature)."),
+    Drill("Isometric Streamline Hold (Dry)", Category.STREAMLINE, ["streamline"],
+          "Wall or floor isometric holds in a full overhead streamline to build the "
+          "shoulder/thoracic mobility and postural endurance the shape demands.",
+          "4 x 30 s", Equipment.NONE, Difficulty.BEGINNER,
+          "Arms lock behind the ears with a flat lower back — no rib flare.",
+          ["all"],
+          "Streamline quality is limited by shoulder/thoracic mobility; targeted "
+          "dryland improves the achievable line (dryland-for-swimming reviews)."),
+
+    # ---- Race pacing / physiology ----
+    Drill("Critical-Speed Threshold Set", Category.RACE, ["race"],
+          "Sustained repeats around critical swim speed (the pace you can just "
+          "hold) to lift the aerobic ceiling that underpins back-half pace.",
+          "5 x 200 m at critical speed, 20 s rest", Equipment.NONE, Difficulty.ADVANCED,
+          "Splits stay flat across all reps at a controlled, repeatable effort.",
+          ["free", "back", "breast", "fly", "monofin"],
+          "Critical speed marks the heavy/severe-intensity boundary and predicts "
+          "sustainable race pace (di Prampero / critical-speed models)."),
+    Drill("Even-to-Negative Pacing Rehearsal", Category.RACE, ["race"],
+          "Swim the full race distance rehearsing a controlled first half and a "
+          "faster second half, logging every split.",
+          "3 x race distance, full rest", Equipment.TEMPO_TRAINER, Difficulty.ADVANCED,
+          "Second half is as fast or faster than the first, with no mid-race fade.",
+          ["free", "back", "breast", "fly", "monofin"],
+          "Even-to-slightly-negative pacing is associated with better outcomes in "
+          "middle-distance pool events (pacing-strategy research)."),
+    Drill("Stroke-Rate / DPS Trade Map", Category.RACE, ["race"],
+          "At fixed distance, swim reps stepping stroke rate up while tracking "
+          "distance-per-stroke, mapping the rate where speed stops improving.",
+          "6 x 50 m at rising rate", Equipment.TEMPO_TRAINER, Difficulty.INTERMEDIATE,
+          "Speed climbs with rate only until distance-per-stroke starts to fall.",
+          ["free", "back", "breast", "fly"],
+          "Swim velocity is the product of stroke rate and stroke length; the "
+          "optimum balances the two (stroke-parameter velocity models)."),
+
+    # ---- Turns ----
+    Drill("Turn Time-in-Wall Minimiser", Category.TURN, ["turn", "start"],
+          "Film-and-time the foot-plant-to-toe-off contact, cutting wall-contact "
+          "time while keeping push-off force high.",
+          "10 x turn, contact timed", Equipment.NONE, Difficulty.ADVANCED,
+          "Contact time drops rep to rep without losing push-off speed.",
+          ["all"],
+          "Shorter wall-contact with maintained impulse improves round-trip turn "
+          "time — a key measurable in turn biomechanics (Vilas-Boas turn studies)."),
 ]
 
 

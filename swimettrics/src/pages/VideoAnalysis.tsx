@@ -524,6 +524,15 @@ function ReportView({ report }: { report: AnalysisReport }) {
                       <p className="font-mono-num text-[11px] text-[var(--color-blue-700)] bg-[var(--color-pool-50)] border border-[var(--color-pool-200)] rounded-lg px-2.5 py-1.5 inline-block">
                         {d.prescription}
                       </p>
+                      {d.evidence && (
+                        <p className="mt-2.5 flex gap-1.5 text-[11px] text-[var(--color-mist)] leading-relaxed">
+                          <Sparkles className="w-3 h-3 mt-0.5 shrink-0 text-[var(--color-cyan-600)]" />
+                          <span>
+                            <span className="font-semibold text-[var(--color-ink-soft)]">Why: </span>
+                            {d.evidence}
+                          </span>
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>

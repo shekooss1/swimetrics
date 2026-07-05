@@ -105,6 +105,7 @@ def to_analysis_report(coaching: Dict) -> Dict:
             "category": dr.get("for") or dr.get("category", ""),
             "description": dr.get("cue", ""),
             "prescription": prescription,
+            "evidence": dr.get("evidence") or None,
         })
 
     symmetry = [
@@ -262,4 +263,8 @@ def analyze_video_file(
     coaching["_angles"] = measurements.get("angles", {})
     report = to_analysis_report(coaching)
     _attach_coaching_note(coaching, report)
+    # Real per-frame skeleton for the web overlay (from the trained model).
+    pose = measurements.get("pose")
+    if pose and pose.get("frames"):
+        report["pose"] = pose
     return report

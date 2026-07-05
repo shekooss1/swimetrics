@@ -226,6 +226,7 @@ def analyze_finswim_video(
     scales = []
     agg = {lab: [] for lab, *_ in ANGLES}
     pitches = []
+    pose_frames = []          # per-frame keypoints (normalised) for the GUI overlay
 
     while True:
         ok, frame = cap.read()
@@ -244,6 +245,19 @@ def analyze_finswim_video(
                 if smoother is not None:
                     kp, kc = smoother.update(kp, kc, diag)
                 detected += 1
+
+                # per-frame skeleton for the web overlay: normalise to 0..1 of
+                # the frame; points below the confidence gate get visibility 0 so
+                # the overlay skips them instead of drawing a jittery ghost.
+                if W and H:
+                    pts = []
+                    for i in range(len(kp)):
+                        cv = float(kc[i])
+                        pts.append([round(float(kp[i][0]) / W, 4),
+                                    round(float(kp[i][1]) / H, 4),
+                                    round(cv if cv >= THR else 0.0, 3)])
+                    pose_frames.append({"t": round(idx / fps, 3) if fps else 0.0,
+                                        "points": pts})
 
                 # joint angles (confidence-gated)
                 for lab, ia, ib, ic in ANGLES:
@@ -302,6 +316,19 @@ def analyze_finswim_video(
     else:
         body_pitch = {}
 
+    # Keep the overlay payload bounded on long clips by striding frames.
+    if len(pose_frames) > 500:
+        s = len(pose_frames) / 500.0
+        pose_frames = [pose_frames[int(i * s)] for i in range(500)]
+    pose = {
+        "fps": round(fps, 2) if fps else 0.0,
+        "width": W, "height": H,
+        "keypointNames": list(NAMES),
+        "skeleton": [[int(a), int(b)] for a, b in SKELETON],
+        "frames": pose_frames,
+        "demo": False,
+    }
+
     return {
         "detection_rate_pct": round(rate, 1),
         "frames_processed": processed,
@@ -311,6 +338,7 @@ def analyze_finswim_video(
         "body_pitch": body_pitch,
         "fin_amplitude_torsolen": round(fin_amp_torso, 3) if fin_amp_torso else None,
         "angles": angles_stats,
+        "pose": pose,
     }
 
 
