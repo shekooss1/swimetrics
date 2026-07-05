@@ -58,24 +58,80 @@ cd swimettrics && npm run dev           # frontend on :5173 (proxies /api → :8
 (a Gmail **16-char app password**). Powers both the "email me this report"
 button and password-reset links.
 
-### Endpoints
+### Roles & the swimmer/admin workflow
 
-| Method | Path                         | Body                              | Returns                          |
-|--------|------------------------------|-----------------------------------|----------------------------------|
-| GET    | `/api/health`                | —                                 | `{status, emailConfigured, weightsAvailable, demoMode}` |
-| POST   | `/api/analyze`               | `multipart/form-data` (`video`)   | structured `AnalysisReport`      |
-| POST   | `/api/analyze/email`         | JSON `{ email, report }`          | `{status:"sent"}`                |
-| POST   | `/api/auth/signup`           | JSON `{ name, email, password }`  | `{token, user}`                  |
-| POST   | `/api/auth/login`            | JSON `{ email, password }`        | `{token, user}`                  |
-| GET    | `/api/auth/me`               | `Authorization: Bearer <token>`   | `{name, email}`                  |
-| POST   | `/api/auth/forgot-password`  | JSON `{ email }`                  | `{status:"ok"}` (+ reset email)  |
-| POST   | `/api/auth/reset-password`   | JSON `{ token, password }`        | `{token, user}`                  |
+Two roles: **swimmer** (default) and **admin**. A sign-up becomes an admin
+*only* if the client requests `role=admin` **and** sends the exact
+`ADMIN_SIGNUP_CODE` (default `ADMIN!@`), which is checked **server-side only** and
+never ships in the frontend bundle. A wrong/missing code is **not** an error —
+the account is silently created as a swimmer.
 
-**Auth:** users are stored in SQLite (`backend/data/swimettrics.db`), passwords
-are PBKDF2-hashed, and sessions are HMAC-signed tokens — all standard-library,
-no extra dependencies. Passwords require ≥8 chars with a letter and a number,
-enforced on both client and server. Login fails for unregistered users, and the
-`/dashboard` and `/video-analysis` pages are gated behind a valid session.
+- **Swimmer sign-up** requires a name + a video. The account is created with the
+  video saved and all other data (age/club/metrics/report/body-points) empty.
+- **Swimmers** see their own profile: name + video, and an "not analyzed yet"
+  empty state until an admin analyzes them. The analyzer is never shown to them.
+- **Admins** land on an **Admin** dashboard: a table of all swimmers (name,
+  email, signup date, pending/analyzed), and a per-swimmer detail view to edit
+  profile fields and hit **Run Video Analyzer** — which runs their stored video
+  through the analysis + body-point pipeline and saves the results to that
+  account. The swimmer then sees those results (report + body-point overlay,
+  same `TrackingOverlay` component) on their next login.
+
+### Endpoints (and who can call them)
+
+| Method | Path                              | Role        | Body / Notes                          |
+|--------|-----------------------------------|-------------|---------------------------------------|
+| GET    | `/api/health` · `/api/ping`       | public      | liveness / uptime probe               |
+| POST   | `/api/auth/signup`                | public      | `multipart` name,email,password,role,adminCode,**video** → `{token,user}` |
+| POST   | `/api/auth/login`                 | public      | JSON `{email,password}` → `{token,user}` |
+| POST   | `/api/auth/forgot-password`       | public      | JSON `{email}` → `{status}` (+reset link/email) |
+| POST   | `/api/auth/reset-password`        | public      | JSON `{token,password}` → `{token,user}` |
+| GET    | `/api/auth/me`                    | authed      | current session identity              |
+| GET    | `/api/profile`                    | authed      | own profile **+ saved report/track**  |
+| PUT    | `/api/profile`                    | authed      | edit own profile fields               |
+| GET    | `/api/media/video/{id}`           | owner/admin | streams a user's video (`?token=`)    |
+| GET    | `/api/admin/users`                | **admin**   | list all users                        |
+| GET    | `/api/admin/users/{id}`           | **admin**   | one user + their report/track         |
+| PUT    | `/api/admin/users/{id}`           | **admin**   | edit that user's profile fields       |
+| POST   | `/api/admin/users/{id}/analyze`   | **admin**   | run analyzer on their video, save results |
+| POST   | `/api/analyze`                    | **admin**\* | ad-hoc analyze an uploaded clip       |
+| POST   | `/api/track`                      | authed\*    | body-point overlay for an uploaded clip |
+| POST   | `/api/analyze/email`              | authed      | email a computed report               |
+
+\* The standalone analyzer page (`/video-analysis`) is gated to admins in the
+UI; the per-swimmer analyzer is the primary flow.
+
+**Auth internals:** users in SQLite (`backend/data/swimettrics.db`), PBKDF2-hashed
+passwords, HMAC-signed session tokens — all standard-library. Passwords require
+≥8 chars with a letter and a number (client + server). Every `/api/admin/*` route
+is guarded by `require_admin` server-side — hiding the UI is not the security
+boundary. `role` is read live from the DB, so a promoted/edited role takes effect
+without re-issuing tokens.
+
+### Warm-up & keep-alive (cold-start hosting)
+
+- **ML model cold start** is handled automatically: on startup the backend
+  pre-warms the pose model in a background thread (`GET /api/ping` and the UI
+  stay responsive meanwhile), so the first `/api/analyze` / `/api/track` isn't
+  slowed by loading weights.
+- **Free-tier spin-down** (Render/Railway sleep after ~15 min idle): a sleeping
+  instance can't ping itself, so use an **external** uptime pinger against the
+  cheap `GET /api/ping` endpoint every 10 minutes. Easiest options:
+  - [UptimeRobot](https://uptimerobot.com) / [cron-job.org](https://cron-job.org):
+    add a monitor for `https://<your-app>/api/ping`, interval 10 min.
+  - Or a GitHub Actions cron:
+    ```yaml
+    # .github/workflows/keepalive.yml
+    on:
+      schedule: [{ cron: "*/10 * * * *" }]
+    jobs:
+      ping:
+        runs-on: ubuntu-latest
+        steps:
+          - run: curl -fsS https://<your-app>/api/ping
+    ```
+  `KEEPALIVE_URL` (optional) makes this instance ping another URL on a timer —
+  useful only for cross-pinging a second instance, not for keeping itself awake.
 
 ### Using the GUI (for coaches)
 

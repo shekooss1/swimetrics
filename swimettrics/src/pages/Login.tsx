@@ -39,8 +39,9 @@ export default function Login() {
 
     setLoading(true);
     try {
-      await login(email, password);
-      navigate(from, { replace: true });
+      const user = await login(email, password);
+      // Admins land on the admin dashboard, not the swimmer view.
+      navigate(user.role === "admin" ? "/admin" : from, { replace: true });
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
     } finally {
